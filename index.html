@@ -3,51 +3,101 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NEELAMBARI TRANS - டிரான்ஸ்போர்ட் & ஃப்ளீட் நிர்வாகம்</title>
+  <meta name="theme-color" content="#1e1b4b" />
+  <title>NEELAMBARI TRANS</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 45%, #fef3c7 100%);
+    }
   </style>
 </head>
-<body class="bg-slate-100 text-slate-900 min-h-screen">
+<body class="text-slate-900 min-h-screen antialiased">
   <div id="root"></div>
 
+  <script>
+    const manifestData = {
+      name: "NEELAMBARI TRANS",
+      short_name: "Neelambari",
+      start_url: "./",
+      display: "standalone",
+      background_color: "#1e1b4b",
+      theme_color: "#1e1b4b",
+      icons: [
+        {
+          src: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%231e1b4b'/><text x='50' y='65' font-size='48' text-anchor='middle' fill='%23fbbf24' font-family='Arial' font-weight='bold'>NT</text></svg>",
+          sizes: "192x192",
+          type: "image/svg+xml"
+        }
+      ]
+    };
+    const manifestBlob = new Blob([JSON.stringify(manifestData)], { type: "application/json" });
+    const manifestLink = document.createElement("link");
+    manifestLink.rel = "manifest";
+    manifestLink.href = URL.createObjectURL(manifestBlob);
+    document.head.appendChild(manifestLink);
+
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+      const swCode = `
+        self.addEventListener("install", e => self.skipWaiting());
+        self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
+        self.addEventListener("fetch", e => {});
+      `;
+      const swBlob = new Blob([swCode], { type: "application/javascript" });
+      navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+    }
+  </script>
+
   <script type="text/babel">
-    const { useState, useEffect, useMemo } = React;
+    const { useState, useEffect, useMemo, useRef } = React;
 
     const SERVICE_RULES = [
-      { key: "tyrePowder", label: "டயர் பவுடர் (Tyre Powder)", interval: 10000, warnBefore: 1000 },
+      { key: "tyrePowderJeep", label: "டயர் பவுடர் - ஜீப் (Tyre Powder - Jeep)", interval: 10000, warnBefore: 1000 },
+      { key: "tyrePowderTrailer", label: "டயர் பவுடர் - ட்ரைலர் (Tyre Powder - Trailer)", interval: 10000, warnBefore: 1000 },
       { key: "oilService", label: "எஞ்சின் ஆயில் சர்வீஸ் (Oil Service)", interval: 80000, warnBefore: 3000 },
       { key: "gearOil", label: "கியர் ஆயில் (Gear Oil)", interval: 100000, warnBefore: 5000 },
       { key: "crownOil", label: "கிரவுன் ஆயில் (Crown Oil)", interval: 100000, warnBefore: 5000 },
-      { key: "greasePacking", label: "கிரீஸ் பேக்கிங் (Grease Packing)", interval: 100000, warnBefore: 5000 }
+      { key: "greasePackingJeep", label: "கிரீஸ் பேக்கிங் - ஜீப் (Grease Packing - Jeep)", interval: 100000, warnBefore: 5000 },
+      { key: "greasePackingTrailer", label: "கிரீஸ் பேக்கிங் - ட்ரைலர் (Grease Packing - Trailer)", interval: 100000, warnBefore: 5000 }
+    ];
+
+    const OTHER_WORK_TYPES = [
+      "Electrical Work (எலக்ட்ரிக்கல் வேலை)",
+      "Mechanical Work (மெக்கானிக்கல் வேலை)",
+      "Spares மாற்றியது (Spares Replaced)",
+      "Service செய்தது (General Service)"
     ];
 
     const TYRE_POSITIONS = [
-      "Jeep Front Left",
-      "Jeep Front Right",
-      "Jeep Back Left",
-      "Jeep Back Right",
-      "Trailer 3rd Left",
-      "Trailer 3rd Right",
-      "Trailer 4th Left",
-      "Trailer 4th Right",
-      "Trailer 5th Left",
-      "Trailer 5th Right",
-      "Stepney (Spare)"
+      "Jeep Front Left", "Jeep Front Right", "Jeep Back Left", "Jeep Back Right",
+      "Trailer 3rd Left", "Trailer 3rd Right", "Trailer 4th Left", "Trailer 4th Right",
+      "Trailer 5th Left", "Trailer 5th Right", "Stepney (Spare)"
     ];
 
     const BUTTON_TYPES = ["புதியது (New)", "Button 1st", "Button 2nd"];
 
+    const REMOVAL_REASONS = [
+      "இன்னும் ஓடுகிறது (Currently Running)",
+      "பட்டன் தேய்ந்தது / Re-buttoning (பட்டன் போட)",
+      "பஞ்சர் / டயர் பழுது (Puncture / Repair)",
+      "டயர் வெடித்தது / சேதம் (Burst / Damage)",
+      "இடம் மாற்றம் (Tyre Rotation)",
+      "முழுமையாகத் தேய்ந்துவிட்டது (Scrap / Condemned)",
+      "மற்றவை (Other)"
+    ];
+
     const KEYS = {
-      vehicles: "nt_vehicles_v2",
-      drivers: "nt_drivers_v2",
-      trips: "nt_trips_v2",
-      tyres: "nt_tyres_v2",
-      config: "nt_config_v2"
+      vehicles: "nt_vehicles_v10",
+      drivers: "nt_drivers_v10",
+      trips: "nt_trips_v10",
+      tyres: "nt_tyres_v10",
+      otherWorks: "nt_other_works_v10",
+      voiceNotes: "nt_voice_notes_v10",
+      config: "nt_config_v10",
+      session: "nt_session_v10"
     };
 
     const loadData = (k, fallback) => {
@@ -68,17 +118,50 @@
       return Math.ceil((target - today) / (1000 * 60 * 60 * 24));
     };
 
+    // வண்டி எண்ணிலிருந்து கடைசி 4 இலக்கங்களை எடுக்கும் (எ.கா: TN69BE9397 -> 9397)
+    const getVehicleShortCode = (vehNo) => {
+      const clean = String(vehNo || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+      const trailingDigits = clean.match(/(\d{4})$/);
+      if (trailingDigits) return trailingDigits[1];
+      return clean || "VEH";
+    };
+
     function App() {
       const [tab, setTab] = useState("dashboard");
       const [notice, setNotice] = useState("");
       const [syncing, setSyncing] = useState(false);
-      const [adminUnlocked, setAdminUnlocked] = useState(false);
-      const [pinEntry, setPinEntry] = useState("");
+      const [checkingAuth, setCheckingAuth] = useState(false);
+      const [savingTrip, setSavingTrip] = useState(false);
+      const [installPrompt, setInstallPrompt] = useState(null);
+      const [showAllTrips, setShowAllTrips] = useState(false);
+
+      // Login State
+      const [session, setSession] = useState(() => loadData(KEYS.session, null));
+      const [loginMode, setLoginMode] = useState("driver");
+      const [loginUsername, setLoginUsername] = useState("");
+      const [loginPassword, setLoginPassword] = useState("");
+      const [loginPin, setLoginPin] = useState("");
+      const [loginError, setLoginError] = useState("");
       const [newPin, setNewPin] = useState("");
+
+      useEffect(() => {
+        const handler = (e) => {
+          e.preventDefault();
+          setInstallPrompt(e);
+        };
+        window.addEventListener("beforeinstallprompt", handler);
+        return () => window.removeEventListener("beforeinstallprompt", handler);
+      }, []);
+
+      const handleInstallClick = async () => {
+        if (!installPrompt) return;
+        installPrompt.prompt();
+        await installPrompt.userChoice;
+        setInstallPrompt(null);
+      };
 
       const [config, setConfig] = useState(() => loadData(KEYS.config, {
         adminPin: "1234",
-        lockedVehicle: "ALL",
         webAppUrl: "",
         sheetUrl: ""
       }));
@@ -86,17 +169,19 @@
       const [vehicles, setVehicles] = useState(() => loadData(KEYS.vehicles, [
         {
           vehicleNo: "TN69BE9397",
-          assignedDriver: "",
+          assignedDriver: "முத்துராஜ்",
           currentKm: 582995,
           fcExpiry: "",
           insuranceExpiry: "",
-          permitExpiry: "",
+          pollutionExpiry: "",
           services: {
-            tyrePowder: 582995,
+            tyrePowderJeep: 582995,
+            tyrePowderTrailer: 582995,
             oilService: 509500,
             gearOil: 500000,
             crownOil: 500000,
-            greasePacking: 500000
+            greasePackingJeep: 500000,
+            greasePackingTrailer: 500000
           }
         },
         {
@@ -105,31 +190,96 @@
           currentKm: 100000,
           fcExpiry: "",
           insuranceExpiry: "",
-          permitExpiry: "",
+          pollutionExpiry: "",
           services: {
-            tyrePowder: 95000,
+            tyrePowderJeep: 95000,
+            tyrePowderTrailer: 95000,
             oilService: 80000,
             gearOil: 50000,
             crownOil: 50000,
-            greasePacking: 50000
+            greasePackingJeep: 50000,
+            greasePackingTrailer: 50000
           }
         }
       ]));
 
-      const [drivers, setDrivers] = useState(() => loadData(KEYS.drivers, []));
+      const [drivers, setDrivers] = useState(() => loadData(KEYS.drivers, [
+        {
+          id: 1,
+          name: "முத்துராஜ்",
+          username: "muthu",
+          password: "1234",
+          phone: "8148869198",
+          assignedVehicle: "TN69BE9397",
+          licenseNo: "",
+          licenseExpiry: "",
+          harbourPassNo: "",
+          photo: "",
+          status: "Active",
+          remark1: "",
+          remark2: ""
+        }
+      ]));
+
       const [trips, setTrips] = useState(() => loadData(KEYS.trips, []));
       const [tyres, setTyres] = useState(() => loadData(KEYS.tyres, []));
+      const [otherWorks, setOtherWorks] = useState(() => loadData(KEYS.otherWorks, []));
+      const [voiceNotes, setVoiceNotes] = useState(() => loadData(KEYS.voiceNotes, []));
+
+      // Periodic Service Remarks per Vehicle + Service Key
+      const [periodicRemarks, setPeriodicRemarks] = useState({});
 
       useEffect(() => localStorage.setItem(KEYS.config, JSON.stringify(config)), [config]);
       useEffect(() => localStorage.setItem(KEYS.vehicles, JSON.stringify(vehicles)), [vehicles]);
       useEffect(() => localStorage.setItem(KEYS.drivers, JSON.stringify(drivers)), [drivers]);
       useEffect(() => localStorage.setItem(KEYS.trips, JSON.stringify(trips)), [trips]);
       useEffect(() => localStorage.setItem(KEYS.tyres, JSON.stringify(tyres)), [tyres]);
+      useEffect(() => localStorage.setItem(KEYS.otherWorks, JSON.stringify(otherWorks)), [otherWorks]);
+      useEffect(() => localStorage.setItem(KEYS.voiceNotes, JSON.stringify(voiceNotes)), [voiceNotes]);
+      useEffect(() => {
+        if (session) localStorage.setItem(KEYS.session, JSON.stringify(session));
+        else localStorage.removeItem(KEYS.session);
+      }, [session]);
 
       const notify = (msg) => {
         setNotice(msg);
         setTimeout(() => setNotice(""), 4500);
       };
+
+      const verifyDriverFromSheet = async (username, password = "") => {
+        if (!config.webAppUrl) return null;
+        try {
+          const url = `${config.webAppUrl}?action=checkDriver&username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`;
+          const res = await fetch(url);
+          const data = await res.json();
+          return data;
+        } catch {
+          return null;
+        }
+      };
+
+      useEffect(() => {
+        if (!session || session.role !== "driver") return;
+        const cleanUser = String(session.username || "").trim().toLowerCase();
+        const localDrv = drivers.find(d => String(d.username || "").trim().toLowerCase() === cleanUser);
+        if (localDrv && localDrv.status === "Blocked") {
+          setSession(null);
+          setLoginError("உங்கள் கணக்கு Owner / Admin மூலம் முடக்கப்பட்டுள்ளது (Blocked).");
+          return;
+        }
+        if (config.webAppUrl && cleanUser) {
+          verifyDriverFromSheet(cleanUser).then(remote => {
+            if (remote && remote.status === "found") {
+              if (remote.driverStatus === "Blocked") {
+                setSession(null);
+                setLoginError("உங்கள் கணக்கு Owner / Admin மூலம் முடக்கப்பட்டுள்ளது (Access Blocked).");
+              } else if (remote.assignedVehicle && remote.assignedVehicle !== session.assignedVehicle) {
+                setSession(prev => prev ? { ...prev, assignedVehicle: remote.assignedVehicle } : null);
+              }
+            }
+          });
+        }
+      }, [session, drivers, config.webAppUrl]);
 
       const sendToSheet = async (type, payload) => {
         if (!config.webAppUrl) return;
@@ -139,7 +289,11 @@
             method: "POST",
             mode: "no-cors",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ type, payload })
+            body: JSON.stringify({
+              type,
+              payload,
+              senderUsername: session?.role === "driver" ? session.username : ""
+            })
           });
           notify("தகவல் சேமிக்கப்பட்டு Google Sheet-க்கு அனுப்பப்பட்டது!");
         } catch {
@@ -149,71 +303,202 @@
         }
       };
 
-      const visibleVehicles = useMemo(() => {
-        if (config.lockedVehicle !== "ALL") {
-          return vehicles.filter(v => v.vehicleNo === config.lockedVehicle);
+      const isAdmin = session?.role === "admin";
+
+      useEffect(() => {
+        if (isAdmin && tab === "trip") {
+          setTab("dashboard");
         }
-        return vehicles;
-      }, [vehicles, config.lockedVehicle]);
+      }, [isAdmin, tab]);
+
+      const currentDriverObj = useMemo(() => {
+        if (!session || isAdmin) return null;
+        const cleanUser = String(session.username || "").trim().toLowerCase();
+        return drivers.find(d => String(d.username || "").trim().toLowerCase() === cleanUser) || null;
+      }, [session, isAdmin, drivers]);
+
+      const lockedVehNo = useMemo(() => {
+        if (!session || isAdmin) return "ALL";
+        return currentDriverObj?.assignedVehicle || session.assignedVehicle || "NONE";
+      }, [session, isAdmin, currentDriverObj]);
+
+      const visibleVehicles = useMemo(() => {
+        if (isAdmin) return vehicles;
+        return vehicles.filter(v => v.vehicleNo === lockedVehNo);
+      }, [vehicles, isAdmin, lockedVehNo]);
 
       const visibleTrips = useMemo(() => {
-        if (config.lockedVehicle !== "ALL") {
-          return trips.filter(t => t.vehicle === config.lockedVehicle);
-        }
-        return trips;
-      }, [trips, config.lockedVehicle]);
+        if (isAdmin) return trips;
+        return trips.filter(t => t.vehicle === lockedVehNo);
+      }, [trips, isAdmin, lockedVehNo]);
 
-      // --- TRIP FORM STATE ---
-      const activeDefaultVeh = config.lockedVehicle !== "ALL"
-        ? config.lockedVehicle
+      const displayedTrips = useMemo(() => {
+        return showAllTrips ? visibleTrips : visibleTrips.slice(0, 10);
+      }, [visibleTrips, showAllTrips]);
+
+      const visibleTyres = useMemo(() => {
+        if (isAdmin) return tyres;
+        return tyres.filter(t => t.vehicle === lockedVehNo);
+      }, [tyres, isAdmin, lockedVehNo]);
+
+      const visibleOtherWorks = useMemo(() => {
+        if (isAdmin) return otherWorks;
+        return otherWorks.filter(w => w.vehicle === lockedVehNo);
+      }, [otherWorks, isAdmin, lockedVehNo]);
+
+      const visibleVoiceNotes = useMemo(() => {
+        if (isAdmin) return voiceNotes;
+        return voiceNotes.filter(vn => vn.vehicle === lockedVehNo);
+      }, [voiceNotes, isAdmin, lockedVehNo]);
+
+      const handleLoginSubmit = async (e) => {
+        e.preventDefault();
+        setLoginError("");
+        if (loginMode === "admin") {
+          if (loginPin.trim() === String(config.adminPin).trim()) {
+            setSession({ role: "admin", name: "Owner / Admin" });
+            setLoginPin("");
+            setTab("dashboard");
+          } else {
+            setLoginError("தவறான Owner / Admin PIN!");
+          }
+        } else {
+          const cleanUser = loginUsername.trim().toLowerCase();
+          const cleanPass = loginPassword.trim();
+          if (!cleanUser || !cleanPass) {
+            setLoginError("Username மற்றும் Password இரண்டையும் உள்ளிடவும்.");
+            return;
+          }
+
+          setCheckingAuth(true);
+          let matchedDriver = drivers.find(
+            d => String(d.username || "").trim().toLowerCase() === cleanUser
+          );
+
+          const remoteCheck = await verifyDriverFromSheet(cleanUser, cleanPass);
+          setCheckingAuth(false);
+
+          if (remoteCheck) {
+            if (remoteCheck.status === "wrong_password") {
+              setLoginError("தவறான Password! மீண்டும் சரிபார்க்கவும்.");
+              return;
+            }
+            if (remoteCheck.status === "found") {
+              if (remoteCheck.driverStatus === "Blocked") {
+                setLoginError("உங்கள் கணக்கு Owner / Admin மூலம் முடக்கப்பட்டுள்ளது (Blocked). உள்ளே நுழைய அனுமதி இல்லை.");
+                return;
+              }
+              matchedDriver = {
+                id: matchedDriver?.id || Date.now(),
+                name: remoteCheck.name || matchedDriver?.name || "Driver",
+                username: remoteCheck.username || cleanUser,
+                password: cleanPass,
+                phone: remoteCheck.phone || matchedDriver?.phone || "",
+                assignedVehicle: remoteCheck.assignedVehicle || matchedDriver?.assignedVehicle || "",
+                licenseNo: remoteCheck.licenseNo || matchedDriver?.licenseNo || "",
+                licenseExpiry: remoteCheck.licenseExpiry || matchedDriver?.licenseExpiry || "",
+                harbourPassNo: remoteCheck.harbourPassNo || matchedDriver?.harbourPassNo || "",
+                photo: matchedDriver?.photo || "",
+                status: remoteCheck.driverStatus || "Active",
+                remark1: remoteCheck.remark1 || matchedDriver?.remark1 || "",
+                remark2: remoteCheck.remark2 || matchedDriver?.remark2 || ""
+              };
+            }
+          }
+
+          if (!matchedDriver) {
+            setLoginError("இந்த Username பதிவு செய்யப்படவில்லை. Owner / Admin-ஐத் தொடர்பு கொள்ளவும்.");
+            return;
+          }
+          if (String(matchedDriver.password || "").trim() !== cleanPass) {
+            setLoginError("தவறான Password! மீண்டும் சரிபார்க்கவும்.");
+            return;
+          }
+          if (matchedDriver.status === "Blocked") {
+            setLoginError("உங்கள் கணக்கு Owner / Admin மூலம் முடக்கப்பட்டுள்ளது (Blocked). உள்ளே நுழைய அனுமதி இல்லை.");
+            return;
+          }
+          if (!matchedDriver.assignedVehicle || matchedDriver.assignedVehicle === "-") {
+            setLoginError("உங்களுக்கு இன்னும் வண்டி எண் Assign செய்யப்படவில்லை.");
+            return;
+          }
+
+          setSession({
+            role: "driver",
+            name: matchedDriver.name,
+            username: matchedDriver.username,
+            phone: matchedDriver.phone,
+            assignedVehicle: matchedDriver.assignedVehicle
+          });
+          setLoginUsername("");
+          setLoginPassword("");
+          setTab("dashboard");
+        }
+      };
+
+      const handleLogout = () => {
+        setSession(null);
+        setTab("dashboard");
+      };
+
+      const activeDefaultVeh = lockedVehNo !== "ALL" && lockedVehNo !== "NONE"
+        ? lockedVehNo
         : (vehicles[0]?.vehicleNo || "");
 
+      // --- TRIP FORM ---
       const [tripForm, setTripForm] = useState({
         date: new Date().toISOString().slice(0, 10),
         vehicle: activeDefaultVeh,
-        driver: "",
-        cleaner: "",
-        startPoint: "",
-        endPoint: "",
-        partyName: "",
-        loadDetails: "",
-        startKm: "",
-        endKm: "",
-        dieselLiters: "",
-        dieselAmount: "",
-        driverPadi: "",
-        cleanerPadi: "",
-        haltPadi: "",
-        liftCharge: "",
-        weightCharge: "",
-        portPassCharge: "",
-        containerCoolie: "",
-        loadCoolie: "",
-        extra1Label: "", extra1Amt: "",
-        extra2Label: "", extra2Amt: "",
-        extra3Label: "", extra3Amt: "",
-        extra4Label: "", extra4Amt: "",
-        extra5Label: "", extra5Amt: "",
-        advanceAmount: ""
+        driver: "", cleaner: "", startPoint: "", endPoint: "", partyName: "", loadDetails: "",
+        startKm: "", endKm: "", dieselLiters: "",
+        driverPadi: "", cleanerDailyRate: "", cleanerDays: "", haltPadi: "", liftCharge: "", weightCharge: "",
+        portPassCharge: "", containerCoolie: "", loadCoolie: "",
+        extra1Label: "", extra1Amt: "", extra2Label: "", extra2Amt: "",
+        extra3Label: "", extra3Amt: "", extra4Label: "", extra4Amt: "",
+        extra5Label: "", extra5Amt: "", advanceAmount: "",
+        remark1: "", remark2: ""
       });
 
-      useEffect(() => {
-        const vehObj = vehicles.find(v => v.vehicleNo === tripForm.vehicle);
-        if (vehObj && vehObj.assignedDriver && !tripForm.driver) {
-          setTripForm(prev => ({ ...prev, driver: vehObj.assignedDriver }));
-        }
-      }, [tripForm.vehicle, vehicles]);
+      // அடுத்த தொடர் Trip ID கணிப்பு (உதாரணம்: 9397-1, 9397-2)
+      const nextUniqueTripId = useMemo(() => {
+        const veh = tripForm.vehicle || activeDefaultVeh;
+        const shortCode = getVehicleShortCode(veh);
+        const vehTrips = trips.filter(t => t.vehicle === veh);
+        let maxSeq = 0;
+        vehTrips.forEach(t => {
+          const match = String(t.id || "").match(/-(\d+)$/);
+          if (match) {
+            const num = parseInt(match[1], 10);
+            if (num > maxSeq) maxSeq = num;
+          }
+        });
+        const nextNum = Math.max(maxSeq, vehTrips.length) + 1;
+        return `${shortCode}-${nextNum}`;
+      }, [tripForm.vehicle, activeDefaultVeh, trips]);
+
+      // கடைசியாக என்ட்ரி போட்ட ட்ரிப் தேதி
+      const lastEnteredTripDate = useMemo(() => {
+        const veh = tripForm.vehicle || activeDefaultVeh;
+        const latest = trips.find(t => t.vehicle === veh);
+        return latest?.date || "";
+      }, [tripForm.vehicle, activeDefaultVeh, trips]);
 
       useEffect(() => {
-        if (config.lockedVehicle !== "ALL") {
-          const vObj = vehicles.find(v => v.vehicleNo === config.lockedVehicle);
+        if (lockedVehNo !== "ALL" && lockedVehNo !== "NONE") {
+          const vehObj = vehicles.find(v => v.vehicleNo === lockedVehNo);
+          const lastDriverTrip = trips.find(t => t.vehicle === lockedVehNo);
+          const initialStartKm = lastDriverTrip?.endKm
+            ? String(lastDriverTrip.endKm)
+            : (vehObj?.currentKm ? String(vehObj.currentKm) : "");
+
           setTripForm(prev => ({
             ...prev,
-            vehicle: config.lockedVehicle,
-            driver: vObj?.assignedDriver || prev.driver
+            vehicle: lockedVehNo,
+            driver: currentDriverObj?.name || session?.name || prev.driver,
+            startKm: prev.startKm || initialStartKm
           }));
         }
-      }, [config.lockedVehicle]);
+      }, [lockedVehNo, vehicles, trips, session, currentDriverObj]);
 
       const tripCalc = useMemo(() => {
         const sKm = Number(tripForm.startKm) || 0;
@@ -222,92 +507,215 @@
         const liters = Number(tripForm.dieselLiters) || 0;
         const mileage = liters > 0 ? (totalKm / liters).toFixed(2) : "0.00";
 
-        const totalExpense =
-          (Number(tripForm.dieselAmount) || 0) +
-          (Number(tripForm.driverPadi) || 0) +
-          (Number(tripForm.cleanerPadi) || 0) +
-          (Number(tripForm.haltPadi) || 0) +
-          (Number(tripForm.liftCharge) || 0) +
-          (Number(tripForm.weightCharge) || 0) +
-          (Number(tripForm.portPassCharge) || 0) +
-          (Number(tripForm.containerCoolie) || 0) +
-          (Number(tripForm.loadCoolie) || 0) +
-          (Number(tripForm.extra1Amt) || 0) +
-          (Number(tripForm.extra2Amt) || 0) +
-          (Number(tripForm.extra3Amt) || 0) +
-          (Number(tripForm.extra4Amt) || 0) +
-          (Number(tripForm.extra5Amt) || 0);
+        const cleanerDaily = Number(tripForm.cleanerDailyRate) || 0;
+        const cleanerDays = Number(tripForm.cleanerDays) || 0;
+        const cleanerPadi = cleanerDaily * cleanerDays;
 
+        const totalExpense =
+          (Number(tripForm.driverPadi) || 0) + cleanerPadi +
+          (Number(tripForm.haltPadi) || 0) + (Number(tripForm.liftCharge) || 0) +
+          (Number(tripForm.weightCharge) || 0) + (Number(tripForm.portPassCharge) || 0) +
+          (Number(tripForm.containerCoolie) || 0) + (Number(tripForm.loadCoolie) || 0) +
+          (Number(tripForm.extra1Amt) || 0) + (Number(tripForm.extra2Amt) || 0) +
+          (Number(tripForm.extra3Amt) || 0) + (Number(tripForm.extra4Amt) || 0) +
+          (Number(tripForm.extra5Amt) || 0);
         const advance = Number(tripForm.advanceAmount) || 0;
-        const balanceAmount = advance - totalExpense;
-        return { totalKm, mileage, totalExpense, advance, balanceAmount };
+        return { totalKm, mileage, cleanerPadi, totalExpense, advance, balanceAmount: advance - totalExpense };
       }, [tripForm]);
 
       const handleTripSubmit = async (e) => {
         e.preventDefault();
-        const record = {
-          id: "TRP-" + Date.now().toString().slice(-6),
-          ...tripForm,
-          ...tripCalc
-        };
-        setTrips(prev => [record, ...prev]);
+        if (savingTrip) return;
+        setSavingTrip(true);
+        try {
+          const uniqueTripId = nextUniqueTripId;
+          const record = { id: uniqueTripId, ...tripForm, ...tripCalc };
+          const nextStartKm = tripForm.endKm !== "" ? String(tripForm.endKm) : tripForm.startKm;
+          const nextStartPoint = tripForm.endPoint || "";
 
-        if (Number(tripForm.endKm) > 0) {
-          setVehicles(prev => prev.map(v => {
-            if (v.vehicleNo === tripForm.vehicle) {
-              return { ...v, currentKm: Math.max(Number(v.currentKm) || 0, Number(tripForm.endKm)) };
-            }
-            return v;
+          setTrips(prev => [record, ...prev]);
+          if (Number(tripForm.endKm) > 0) {
+            setVehicles(prev => prev.map(v => v.vehicleNo === tripForm.vehicle
+              ? { ...v, currentKm: Math.max(Number(v.currentKm) || 0, Number(tripForm.endKm)) } : v));
+          }
+          await sendToSheet("Trips", record);
+
+          // அடுத்த டிரிப்பிற்கு Ending KM -> Starting KM ஆக மாறும்
+          setTripForm(prev => ({
+            ...prev,
+            startPoint: nextStartPoint,
+            endPoint: "",
+            partyName: "",
+            loadDetails: "",
+            startKm: nextStartKm,
+            endKm: "",
+            dieselLiters: "",
+            driverPadi: "", cleanerDailyRate: "", cleanerDays: "", haltPadi: "", liftCharge: "", weightCharge: "",
+            portPassCharge: "", containerCoolie: "", loadCoolie: "",
+            extra1Label: "", extra1Amt: "", extra2Label: "", extra2Amt: "",
+            extra3Label: "", extra3Amt: "", extra4Label: "", extra4Amt: "",
+            extra5Label: "", extra5Amt: "", advanceAmount: "",
+            remark1: "", remark2: ""
           }));
+          notify(`டிரிப் ${uniqueTripId} சேமிக்கப்பட்டது! Ending KM அடுத்த Trip-ன் Starting KM-ஆக மாறியுள்ளது.`);
+        } finally {
+          setSavingTrip(false);
         }
-
-        await sendToSheet("Trips", record);
-        setTripForm(prev => ({
-          ...prev,
-          startPoint: prev.endPoint || "",
-          endPoint: "",
-          partyName: "",
-          loadDetails: "",
-          startKm: prev.endKm || "",
-          endKm: "",
-          dieselLiters: "",
-          dieselAmount: "",
-          driverPadi: "",
-          cleanerPadi: "",
-          haltPadi: "",
-          liftCharge: "",
-          weightCharge: "",
-          portPassCharge: "",
-          containerCoolie: "",
-          loadCoolie: "",
-          extra1Label: "", extra1Amt: "",
-          extra2Label: "", extra2Amt: "",
-          extra3Label: "", extra3Amt: "",
-          extra4Label: "", extra4Amt: "",
-          extra5Label: "", extra5Amt: "",
-          advanceAmount: ""
-        }));
-        notify("டிரிப் கணக்கு வெற்றிகரமாகப் பதிவு செய்யப்பட்டது!");
       };
 
-      // --- TYRE MANAGEMENT STATE ---
-      const [tyreSubTab, setTyreSubTab] = useState("periodic");
-      const [tyreForm, setTyreForm] = useState({
+      // --- MAINTENANCE ---
+      const [maintSubTab, setMaintSubTab] = useState("periodic");
+      const [maintGeneralRemarks, setMaintGeneralRemarks] = useState({ remark1: "", remark2: "" });
+
+      const handleLastServiceKmChange = (vehNo, serviceKey, newLastKm) => {
+        const val = Number(newLastKm) || 0;
+        setVehicles(prev => prev.map(v => v.vehicleNo === vehNo
+          ? { ...v, services: { ...(v.services || {}), [serviceKey]: val } } : v));
+      };
+
+      const handlePeriodicRemarkChange = (vehNo, serviceKey, field, val) => {
+        const key = `${vehNo}_${serviceKey}`;
+        setPeriodicRemarks(prev => ({
+          ...prev,
+          [key]: { ...(prev[key] || { remark1: "", remark2: "" }), [field]: val }
+        }));
+      };
+
+      const handleSavePeriodicService = async (vehNo, rule) => {
+        const targetVeh = vehicles.find(v => v.vehicleNo === vehNo);
+        if (!targetVeh) return;
+        const doneKm = Number(targetVeh.services?.[rule.key]) || 0;
+        const rKey = `${vehNo}_${rule.key}`;
+        const remObj = periodicRemarks[rKey] || {};
+        await sendToSheet("Maintenance", {
+          vehicle: vehNo,
+          serviceName: rule.label,
+          doneKm,
+          nextKm: doneKm + rule.interval,
+          remark1: remObj.remark1 || maintGeneralRemarks.remark1 || "",
+          remark2: remObj.remark2 || maintGeneralRemarks.remark2 || "",
+          notes: `முந்தைய சர்வீஸ் KM புதுப்பிக்கப்பட்டது (${session?.name || "User"})`
+        });
+        notify(`${vehNo} - ${rule.label} (${doneKm.toLocaleString()} km) சேமிக்கப்பட்டது!`);
+      };
+
+      const [otherWorkForm, setOtherWorkForm] = useState({
+        date: new Date().toISOString().slice(0, 10),
         vehicle: activeDefaultVeh,
-        tyreId: "",
-        tyreMake: "",
-        buttonType: "புதியது (New)",
-        position: "Jeep Front Left",
-        fittedDate: new Date().toISOString().slice(0, 10),
-        fittedKm: "",
+        workType: OTHER_WORK_TYPES[0],
+        km: "",
+        description: "",
+        cost: "",
+        remark1: "",
+        remark2: ""
+      });
+
+      const [tyreForm, setTyreForm] = useState({
+        vehicle: activeDefaultVeh, tyreId: "", tyreMake: "", buttonType: "புதியது (New)",
+        position: "Jeep Front Left", fittedDate: new Date().toISOString().slice(0, 10),
+        fittedKm: "", removedDate: "", removedKm: "", removalReason: REMOVAL_REASONS[0],
+        remark1: "", remark2: ""
+      });
+
+      // --- TYRE ID SEARCH & DIRECT UPDATE STATE ---
+      const [tyreSearchId, setTyreSearchId] = useState("");
+      const [selectedTyreId, setSelectedTyreId] = useState(null);
+      const [tyreUpdateDraft, setTyreUpdateDraft] = useState({
         removedDate: "",
         removedKm: "",
-        status: "ஓடுகிறது"
+        removalReason: REMOVAL_REASONS[1],
+        remark1: "",
+        remark2: ""
       });
+
+      const matchingTyres = useMemo(() => {
+        const q = tyreSearchId.trim().toLowerCase();
+        if (!q) return [];
+        return visibleTyres.filter(t =>
+          String(t.tyreId || "").toLowerCase().includes(q) ||
+          String(t.vehicle || "").toLowerCase().includes(q)
+        );
+      }, [tyreSearchId, visibleTyres]);
+
+      const activeSearchedTyre = useMemo(() => {
+        if (selectedTyreId) {
+          return visibleTyres.find(t => t.id === selectedTyreId) || null;
+        }
+        return matchingTyres[0] || null;
+      }, [selectedTyreId, matchingTyres, visibleTyres]);
+
+      useEffect(() => {
+        if (activeSearchedTyre) {
+          setTyreUpdateDraft({
+            removedDate: activeSearchedTyre.removedDate || new Date().toISOString().slice(0, 10),
+            removedKm: activeSearchedTyre.removedKm || "",
+            removalReason: activeSearchedTyre.removalReason && activeSearchedTyre.removalReason !== REMOVAL_REASONS[0]
+              ? activeSearchedTyre.removalReason
+              : REMOVAL_REASONS[1],
+            remark1: activeSearchedTyre.remark1 || "",
+            remark2: activeSearchedTyre.remark2 || ""
+          });
+        }
+      }, [activeSearchedTyre]);
+
+      const searchedUpdateLifeKm = useMemo(() => {
+        if (!activeSearchedTyre) return 0;
+        const f = Number(activeSearchedTyre.fittedKm) || 0;
+        const r = Number(tyreUpdateDraft.removedKm) || 0;
+        return r > f ? r - f : 0;
+      }, [activeSearchedTyre, tyreUpdateDraft.removedKm]);
+
+      const handleSaveSearchedTyreUpdate = async (e) => {
+        e.preventDefault();
+        if (!activeSearchedTyre) return;
+        const updatedRecord = {
+          ...activeSearchedTyre,
+          removedDate: tyreUpdateDraft.removedDate,
+          removedKm: tyreUpdateDraft.removedKm,
+          removalReason: tyreUpdateDraft.removalReason,
+          remark1: tyreUpdateDraft.remark1,
+          remark2: tyreUpdateDraft.remark2,
+          lifeKm: searchedUpdateLifeKm
+        };
+        setTyres(prev => prev.map(item => item.id === activeSearchedTyre.id ? updatedRecord : item));
+        await sendToSheet("Tyre_Management", updatedRecord);
+        notify(`Tyre ID "${activeSearchedTyre.tyreId}" கழட்டிய விவரம் Update செய்யப்பட்டது!`);
+      };
+
+      const [voiceForm, setVoiceForm] = useState({
+        vehicle: activeDefaultVeh,
+        driver: "",
+        noteTitle: "",
+        remark1: "",
+        remark2: ""
+      });
+
+      useEffect(() => {
+        if (lockedVehNo !== "ALL" && lockedVehNo !== "NONE") {
+          setOtherWorkForm(prev => ({ ...prev, vehicle: lockedVehNo }));
+          setTyreForm(prev => ({ ...prev, vehicle: lockedVehNo }));
+          setVoiceForm(prev => ({ ...prev, vehicle: lockedVehNo, driver: currentDriverObj?.name || session?.name || "" }));
+        }
+      }, [lockedVehNo, session, currentDriverObj]);
+
+      const handleOtherWorkSubmit = async (e) => {
+        e.preventDefault();
+        const item = { id: Date.now(), ...otherWorkForm };
+        setOtherWorks(prev => [item, ...prev]);
+        await sendToSheet("Other_Maintenance", item);
+        setOtherWorkForm(prev => ({ ...prev, km: "", description: "", cost: "", remark1: "", remark2: "" }));
+        notify("பிற பராமரிப்பு வேலை விவரம் பதிவு செய்யப்பட்டது!");
+      };
+
+      const liveTyreLifeKm = useMemo(() => {
+        const f = Number(tyreForm.fittedKm) || 0;
+        const r = Number(tyreForm.removedKm) || 0;
+        return r > f ? r - f : 0;
+      }, [tyreForm.fittedKm, tyreForm.removedKm]);
 
       const handleTyreSubmit = async (e) => {
         e.preventDefault();
-        const newTyre = { id: Date.now(), ...tyreForm };
+        const newTyre = { id: Date.now(), ...tyreForm, lifeKm: liveTyreLifeKm };
         setTyres(prev => [newTyre, ...prev]);
         await sendToSheet("Tyre_Management", newTyre);
         setTyreForm(prev => ({
@@ -316,70 +724,199 @@
           tyreMake: "",
           fittedKm: "",
           removedDate: "",
-          removedKm: ""
+          removedKm: "",
+          removalReason: REMOVAL_REASONS[0],
+          remark1: "",
+          remark2: ""
         }));
-        notify("டயர் விவரம் பதிவு செய்யப்பட்டது!");
+        notify("டயர் விவரம் சேமிக்கப்பட்டது!");
       };
 
-      const handleServiceReset = async (vehNo, serviceKey, serviceLabel, interval) => {
-        if (!adminUnlocked) {
-          notify("சர்வீஸ் Reset செய்ய Profile & Admin பக்கத்தில் PIN கொடுத்து Unlock செய்யவும்.");
+      const [isRecording, setIsRecording] = useState(false);
+      const [recordedAudioUrl, setRecordedAudioUrl] = useState("");
+      const mediaRecorderRef = useRef(null);
+      const audioChunksRef = useRef([]);
+
+      const startRecording = async () => {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const mediaRecorder = new MediaRecorder(stream);
+          mediaRecorderRef.current = mediaRecorder;
+          audioChunksRef.current = [];
+          mediaRecorder.ondataavailable = (event) => {
+            if (event.data.size > 0) audioChunksRef.current.push(event.data);
+          };
+          mediaRecorder.onstop = () => {
+            const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+            const reader = new FileReader();
+            reader.onloadend = () => setRecordedAudioUrl(reader.result);
+            reader.readAsDataURL(audioBlob);
+            stream.getTracks().forEach(track => track.stop());
+          };
+          mediaRecorder.start();
+          setIsRecording(true);
+        } catch {
+          notify("மைக்ரோஃபோன் (Microphone) அனுமதி தேவை!");
+        }
+      };
+
+      const stopRecording = () => {
+        if (mediaRecorderRef.current && isRecording) {
+          mediaRecorderRef.current.stop();
+          setIsRecording(false);
+        }
+      };
+
+      const handleSaveVoiceNote = async (e) => {
+        e.preventDefault();
+        if (!recordedAudioUrl && !voiceForm.noteTitle.trim()) {
+          notify("முதலில் Voice Note பதிவு செய்யவும் அல்லது குறிப்பு எழுதவும்.");
           return;
         }
-        const targetVeh = vehicles.find(v => v.vehicleNo === vehNo);
-        if (!targetVeh) return;
-        const curKm = Number(targetVeh.currentKm) || 0;
-
-        setVehicles(prev => prev.map(v => {
-          if (v.vehicleNo === vehNo) {
-            return {
-              ...v,
-              services: { ...(v.services || {}), [serviceKey]: curKm }
-            };
-          }
-          return v;
-        }));
-
-        await sendToSheet("Maintenance", {
-          vehicle: vehNo,
-          serviceName: serviceLabel,
-          doneKm: curKm,
-          nextKm: curKm + interval,
-          notes: "App வழியாக Reset செய்யப்பட்டது"
-        });
-        notify(`${vehNo} - ${serviceLabel} (${curKm.toLocaleString()} km) புதுப்பிக்கப்பட்டது.`);
+        const vObj = vehicles.find(v => v.vehicleNo === voiceForm.vehicle);
+        const entry = {
+          id: Date.now(),
+          date: new Date().toISOString().slice(0, 10),
+          vehicle: voiceForm.vehicle,
+          driver: voiceForm.driver || vObj?.assignedDriver || session?.name || "Driver",
+          noteTitle: voiceForm.noteTitle || "வண்டி வேலை தொடர்பான குரல் பதிவு",
+          remark1: voiceForm.remark1 || "",
+          remark2: voiceForm.remark2 || "",
+          audioData: recordedAudioUrl,
+          status: "Pending"
+        };
+        setVoiceNotes(prev => [entry, ...prev]);
+        await sendToSheet("Voice_Notes", entry);
+        setRecordedAudioUrl("");
+        setVoiceForm(prev => ({ ...prev, noteTitle: "", remark1: "", remark2: "" }));
+        notify("Owner-க்கு Voice Note அனுப்பப்பட்டது!");
       };
 
-      // --- PROFILE & ADMIN STATE ---
-      const [newVehForm, setNewVehForm] = useState({
-        vehicleNo: "",
-        assignedDriver: "",
-        currentKm: "",
-        fcExpiry: "",
-        insuranceExpiry: "",
-        permitExpiry: ""
-      });
+      const toggleVoiceStatus = (id) => {
+        if (!isAdmin) return;
+        setVoiceNotes(prev => prev.map(vn => vn.id === id
+          ? { ...vn, status: vn.status === "Pending" ? "சரி செய்யப்பட்டது" : "Pending" } : vn));
+      };
 
-      const [newDriverForm, setNewDriverForm] = useState({
+      // --- DRIVER SELF-EDIT STATE ---
+      const [driverEditForm, setDriverEditForm] = useState({
         name: "",
         phone: "",
         licenseNo: "",
         licenseExpiry: "",
         harbourPassNo: "",
-        harbourExpiry: "",
-        photo: ""
+        photo: "",
+        remark1: "",
+        remark2: ""
       });
 
-      const handleDriverPhoto = (e) => {
+      const [driverDocEditForm, setDriverDocEditForm] = useState({
+        fcExpiry: "",
+        insuranceExpiry: "",
+        pollutionExpiry: ""
+      });
+
+      useEffect(() => {
+        if (currentDriverObj) {
+          setDriverEditForm({
+            name: currentDriverObj.name || "",
+            phone: currentDriverObj.phone || "",
+            licenseNo: currentDriverObj.licenseNo || "",
+            licenseExpiry: currentDriverObj.licenseExpiry || "",
+            harbourPassNo: currentDriverObj.harbourPassNo || "",
+            photo: currentDriverObj.photo || "",
+            remark1: currentDriverObj.remark1 || "",
+            remark2: currentDriverObj.remark2 || ""
+          });
+        }
+        const assignedVehObj = vehicles.find(v => v.vehicleNo === lockedVehNo);
+        if (assignedVehObj) {
+          setDriverDocEditForm({
+            fcExpiry: assignedVehObj.fcExpiry || "",
+            insuranceExpiry: assignedVehObj.insuranceExpiry || "",
+            pollutionExpiry: assignedVehObj.pollutionExpiry || ""
+          });
+        }
+      }, [currentDriverObj, vehicles, lockedVehNo]);
+
+      const handleSelfProfileSave = async (e) => {
+        e.preventDefault();
+        if (!session || isAdmin) return;
+        const cleanUser = String(session.username || "").trim().toLowerCase();
+        const updatedDriver = {
+          id: currentDriverObj?.id || Date.now(),
+          name: driverEditForm.name.trim() || session.name,
+          username: currentDriverObj?.username || session.username,
+          password: currentDriverObj?.password || "1234",
+          phone: driverEditForm.phone.trim() || session.phone || "",
+          assignedVehicle: lockedVehNo,
+          licenseNo: driverEditForm.licenseNo,
+          licenseExpiry: driverEditForm.licenseExpiry,
+          harbourPassNo: driverEditForm.harbourPassNo,
+          photo: driverEditForm.photo,
+          status: currentDriverObj?.status || "Active",
+          remark1: driverEditForm.remark1 || "",
+          remark2: driverEditForm.remark2 || ""
+        };
+
+        setDrivers(prev => {
+          const exists = prev.some(d => String(d.username || "").trim().toLowerCase() === cleanUser);
+          return exists
+            ? prev.map(d => String(d.username || "").trim().toLowerCase() === cleanUser ? updatedDriver : d)
+            : [updatedDriver, ...prev];
+        });
+        setVehicles(prev => prev.map(v => v.vehicleNo === lockedVehNo ? { ...v, assignedDriver: updatedDriver.name } : v));
+        setSession(prev => prev ? { ...prev, name: updatedDriver.name, phone: updatedDriver.phone } : null);
+        await sendToSheet("Drivers", updatedDriver);
+        notify("உங்கள் Profile விவரங்கள் வெற்றிகரமாக புதுப்பிக்கப்பட்டன!");
+      };
+
+      const handleSelfVehicleDocsSave = async (e) => {
+        e.preventDefault();
+        if (!lockedVehNo || lockedVehNo === "ALL" || lockedVehNo === "NONE") return;
+        let updatedVehObj = null;
+        setVehicles(prev => prev.map(v => {
+          if (v.vehicleNo === lockedVehNo) {
+            updatedVehObj = {
+              ...v,
+              fcExpiry: driverDocEditForm.fcExpiry,
+              insuranceExpiry: driverDocEditForm.insuranceExpiry,
+              pollutionExpiry: driverDocEditForm.pollutionExpiry
+            };
+            return updatedVehObj;
+          }
+          return v;
+        }));
+        if (updatedVehObj) {
+          await sendToSheet("Vehicles", updatedVehObj);
+          notify(`${lockedVehNo} வண்டியின் ஆவணத் தேதிகள் (Documents Expiry) புதுப்பிக்கப்பட்டன!`);
+        }
+      };
+
+      // --- ADMIN FORMS ---
+      const [newVehForm, setNewVehForm] = useState({
+        vehicleNo: "", assignedDriver: "", currentKm: "", fcExpiry: "", insuranceExpiry: "", pollutionExpiry: ""
+      });
+
+      const [newDriverForm, setNewDriverForm] = useState({
+        name: "", username: "", password: "", phone: "", assignedVehicle: "", licenseNo: "", licenseExpiry: "", harbourPassNo: "", photo: "", status: "Active",
+        remark1: "", remark2: ""
+      });
+
+      const [editingDriverCredsId, setEditingDriverCredsId] = useState(null);
+      const [credDraft, setCredDraft] = useState({ username: "", password: "" });
+
+      const handleDriverPhoto = (e, targetSetter) => {
         const file = e.target.files?.[0];
         if (!file) return;
         const reader = new FileReader();
-        reader.onload = () => setNewDriverForm(prev => ({ ...prev, photo: reader.result }));
+        reader.onload = () => targetSetter(prev => ({ ...prev, photo: reader.result }));
         reader.readAsDataURL(file);
       };
 
       const handleAddVehicle = async (e) => {
         e.preventDefault();
+        if (!isAdmin) return;
         const cleanNo = newVehForm.vehicleNo.trim().toUpperCase();
         if (!cleanNo) return;
         const km = Number(newVehForm.currentKm) || 0;
@@ -389,26 +926,138 @@
           currentKm: km,
           fcExpiry: newVehForm.fcExpiry,
           insuranceExpiry: newVehForm.insuranceExpiry,
-          permitExpiry: newVehForm.permitExpiry,
-          services: { tyrePowder: km, oilService: km, gearOil: km, crownOil: km, greasePacking: km }
+          pollutionExpiry: newVehForm.pollutionExpiry,
+          services: {
+            tyrePowderJeep: km,
+            tyrePowderTrailer: km,
+            oilService: km,
+            gearOil: km,
+            crownOil: km,
+            greasePackingJeep: km,
+            greasePackingTrailer: km
+          }
         };
         setVehicles(prev => [...prev.filter(v => v.vehicleNo !== cleanNo), vehObj]);
         await sendToSheet("Vehicles", vehObj);
-        setNewVehForm({ vehicleNo: "", assignedDriver: "", currentKm: "", fcExpiry: "", insuranceExpiry: "", permitExpiry: "" });
+        setNewVehForm({ vehicleNo: "", assignedDriver: "", currentKm: "", fcExpiry: "", insuranceExpiry: "", pollutionExpiry: "" });
         notify(`வண்டி ${cleanNo} சேர்க்கப்பட்டது!`);
       };
 
       const handleAddDriver = async (e) => {
         e.preventDefault();
-        if (!newDriverForm.name.trim()) return;
-        const drv = { id: Date.now(), ...newDriverForm };
+        if (!isAdmin) return;
+        if (!newDriverForm.name.trim() || !newDriverForm.username.trim() || !newDriverForm.password.trim()) {
+          return notify("பெயர், Username மற்றும் Password அவசியம்!");
+        }
+        const drv = {
+          id: Date.now(),
+          ...newDriverForm,
+          username: newDriverForm.username.trim(),
+          password: newDriverForm.password.trim(),
+          status: "Active"
+        };
         setDrivers(prev => [drv, ...prev]);
+
+        if (drv.assignedVehicle) {
+          setVehicles(prev => prev.map(v => v.vehicleNo === drv.assignedVehicle
+            ? { ...v, assignedDriver: drv.name } : v));
+        }
+
         await sendToSheet("Drivers", drv);
-        setNewDriverForm({ name: "", phone: "", licenseNo: "", licenseExpiry: "", harbourPassNo: "", harbourExpiry: "", photo: "" });
-        notify(`டிரைவர் ${drv.name} விவரம் சேமிக்கப்பட்டது!`);
+        setNewDriverForm({ name: "", username: "", password: "", phone: "", assignedVehicle: "", licenseNo: "", licenseExpiry: "", harbourPassNo: "", photo: "", status: "Active", remark1: "", remark2: "" });
+        notify(`டிரைவர் ${drv.name} (Username: ${drv.username}) சேமிக்கப்பட்டார்!`);
       };
 
-      // --- DASHBOARD AGGREGATIONS ---
+      const handleSaveDriverCreds = async (driverId) => {
+        if (!isAdmin) return;
+        if (!credDraft.username.trim() || !credDraft.password.trim()) {
+          return notify("Username மற்றும் Password காலியாக இருக்கக் கூடாது!");
+        }
+        let updatedDrv = null;
+        setDrivers(prev => prev.map(d => {
+          if (d.id === driverId) {
+            updatedDrv = {
+              ...d,
+              username: credDraft.username.trim(),
+              password: credDraft.password.trim()
+            };
+            return updatedDrv;
+          }
+          return d;
+        }));
+        setEditingDriverCredsId(null);
+        if (updatedDrv) {
+          await sendToSheet("Drivers", updatedDrv);
+          notify(`${updatedDrv.name}-ன் Login Username & Password புதுப்பிக்கப்பட்டது!`);
+        }
+      };
+
+      const handleAssignVehicleToDriver = async (driverId, vehNo) => {
+        if (!isAdmin) return;
+        let updatedDrv = null;
+        setDrivers(prev => prev.map(d => {
+          if (d.id === driverId) {
+            updatedDrv = { ...d, assignedVehicle: vehNo };
+            return updatedDrv;
+          }
+          return d;
+        }));
+        if (vehNo && updatedDrv) {
+          setVehicles(prev => prev.map(v => v.vehicleNo === vehNo ? { ...v, assignedDriver: updatedDrv.name } : v));
+          await sendToSheet("Drivers", updatedDrv);
+          notify(`${updatedDrv.name} அவர்களுக்கு ${vehNo} Assign செய்யப்பட்டது!`);
+        }
+      };
+
+      const handleToggleDriverStatus = async (driverId) => {
+        if (!isAdmin) return;
+        let updatedDrv = null;
+        setDrivers(prev => prev.map(d => {
+          if (d.id === driverId) {
+            const nextStatus = d.status === "Blocked" ? "Active" : "Blocked";
+            updatedDrv = { ...d, status: nextStatus };
+            return updatedDrv;
+          }
+          return d;
+        }));
+        if (updatedDrv) {
+          await sendToSheet("Drivers", updatedDrv);
+          notify(
+            updatedDrv.status === "Blocked"
+              ? `🚫 ${updatedDrv.name} (${updatedDrv.username}) கணக்கு முடக்கப்பட்டது (Blocked)!`
+              : `✅ ${updatedDrv.name} (${updatedDrv.username}) கணக்கு மீண்டும் செயல்படுத்தப்பட்டது (Active)!`
+          );
+        }
+      };
+
+      const topServiceAlerts = useMemo(() => {
+        const list = [];
+        visibleVehicles.forEach(v => {
+          const curKm = Number(v.currentKm) || 0;
+          SERVICE_RULES.forEach(rule => {
+            const lastKm = Number(v.services?.[rule.key]) || 0;
+            const nextKm = lastKm + rule.interval;
+            const remKm = nextKm - curKm;
+            if (remKm <= 0) {
+              list.push({
+                level: "overdue",
+                vehicle: v.vehicleNo,
+                label: rule.label,
+                text: `${Math.abs(remKm).toLocaleString()} km கடந்துவிட்டது! உடனடியாகச் செய்யவும்.`
+              });
+            } else if (remKm <= rule.warnBefore) {
+              list.push({
+                level: "warning",
+                vehicle: v.vehicleNo,
+                label: rule.label,
+                text: `இன்னும் ${remKm.toLocaleString()} km மட்டுமே உள்ளது.`
+              });
+            }
+          });
+        });
+        return list;
+      }, [visibleVehicles]);
+
       const dashStats = useMemo(() => {
         let totalKm = 0, totalLiters = 0, totalAdvance = 0, totalExp = 0;
         visibleTrips.forEach(t => {
@@ -417,61 +1066,186 @@
           totalAdvance += Number(t.advanceAmount) || 0;
           totalExp += Number(t.totalExpense) || 0;
         });
-        const avgMileage = totalLiters > 0 ? (totalKm / totalLiters).toFixed(2) : "0.00";
-        return { totalKm, avgMileage, totalAdvance, totalExp, netBalance: totalAdvance - totalExp };
+        return {
+          totalKm,
+          avgMileage: totalLiters > 0 ? (totalKm / totalLiters).toFixed(2) : "0.00",
+          totalAdvance,
+          totalExp,
+          netBalance: totalAdvance - totalExp
+        };
       }, [visibleTrips]);
+
+      if (!session) {
+        return (
+          <div className="min-h-screen bg-gradient-to-br from-indigo-950 via-slate-900 to-purple-950 flex items-center justify-center p-4">
+            <div className="bg-white/95 backdrop-blur w-full max-w-md rounded-3xl shadow-2xl border border-indigo-200 overflow-hidden">
+              <div className="bg-gradient-to-r from-indigo-900 via-blue-900 to-purple-900 p-6 text-center text-white">
+                <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-tr from-amber-400 to-orange-500 flex items-center justify-center text-2xl font-black text-slate-950 shadow-lg">
+                  NT
+                </div>
+                <h1 className="text-2xl font-extrabold tracking-wide text-amber-300">NEELAMBARI TRANS</h1>
+                <p className="text-xs text-indigo-200 mt-1">வண்டி, டிரிப் & பராமரிப்பு நிர்வாகச் செயலி</p>
+              </div>
+
+              <div className="p-6 space-y-5">
+                <div className="grid grid-cols-2 gap-2 bg-indigo-50 p-1.5 rounded-2xl border border-indigo-100">
+                  <button
+                    type="button"
+                    onClick={() => { setLoginMode("driver"); setLoginError(""); }}
+                    className={`py-2.5 rounded-xl text-xs font-extrabold transition-all ${
+                      loginMode === "driver"
+                        ? "bg-gradient-to-r from-indigo-700 to-blue-600 text-white shadow-md"
+                        : "text-slate-600 hover:text-indigo-800"
+                    }`}
+                  >
+                    🚛 டிரைவர் Login
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setLoginMode("admin"); setLoginError(""); }}
+                    className={`py-2.5 rounded-xl text-xs font-extrabold transition-all ${
+                      loginMode === "admin"
+                        ? "bg-gradient-to-r from-purple-700 to-pink-600 text-white shadow-md"
+                        : "text-slate-600 hover:text-purple-800"
+                    }`}
+                  >
+                    👑 Owner / Admin
+                  </button>
+                </div>
+
+                {loginError && (
+                  <div className="p-3.5 rounded-2xl bg-gradient-to-r from-rose-50 to-red-100 border border-rose-300 text-rose-900 text-xs font-bold">
+                    ⚠️ {loginError}
+                  </div>
+                )}
+
+                <form onSubmit={handleLoginSubmit} className="space-y-4">
+                  {loginMode === "driver" ? (
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block text-xs font-extrabold text-indigo-950 mb-1">Username (பயனர் பெயர்)</label>
+                        <input
+                          type="text"
+                          required
+                          autoCapitalize="none"
+                          placeholder="உங்கள் Username உள்ளிடவும்"
+                          value={loginUsername}
+                          onChange={e => setLoginUsername(e.target.value)}
+                          className="w-full border-2 border-indigo-200 focus:border-indigo-600 rounded-2xl p-3 text-sm font-extrabold bg-indigo-50/40 outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-extrabold text-indigo-950 mb-1">Password (கடவுச்சொல்)</label>
+                        <input
+                          type="password"
+                          required
+                          placeholder="உங்கள் Password உள்ளிடவும்"
+                          value={loginPassword}
+                          onChange={e => setLoginPassword(e.target.value)}
+                          className="w-full border-2 border-indigo-200 focus:border-indigo-600 rounded-2xl p-3 text-sm font-extrabold bg-indigo-50/40 outline-none"
+                        />
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        * Owner வழங்கிய Username மற்றும் Password-ஐ உள்ளிடவும்.
+                      </p>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-xs font-extrabold text-purple-950 mb-1.5">Owner / Admin PIN உள்ளிடவும்</label>
+                      <input
+                        type="password"
+                        required
+                        placeholder="Admin PIN (இயல்புநிலை: 1234)"
+                        value={loginPin}
+                        onChange={e => setLoginPin(e.target.value)}
+                        className="w-full border-2 border-purple-200 focus:border-purple-600 rounded-2xl p-3.5 text-base font-extrabold bg-purple-50/40 outline-none"
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={checkingAuth}
+                    className="w-full bg-gradient-to-r from-amber-400 via-orange-400 to-amber-500 hover:from-amber-500 hover:to-orange-500 text-slate-950 font-extrabold py-3.5 rounded-2xl text-sm shadow-lg transition transform active:scale-95"
+                  >
+                    {checkingAuth ? "சரிபார்க்கப்படுகிறது..." : "🚀 உள்நுழைக (Login)"}
+                  </button>
+                </form>
+
+                {installPrompt && (
+                  <button
+                    onClick={handleInstallClick}
+                    className="w-full bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-extrabold py-3 rounded-2xl shadow"
+                  >
+                    📲 மொபைல் Home Screen-ல் App சேர்க்க
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      const navItems = isAdmin
+        ? [
+            { id: "dashboard", label: "📊 Dashboard", activeGrad: "from-amber-400 to-orange-400 text-slate-950" },
+            { id: "maintenance", label: "🔧 Maintenance", activeGrad: "from-emerald-400 to-teal-400 text-slate-950" },
+            { id: "profile", label: "👑 Admin", activeGrad: "from-pink-400 to-rose-400 text-slate-950" }
+          ]
+        : [
+            { id: "dashboard", label: "📊 Dashboard", activeGrad: "from-amber-400 to-orange-400 text-slate-950" },
+            { id: "trip", label: "🚛 Trip", activeGrad: "from-cyan-400 to-blue-400 text-slate-950" },
+            { id: "maintenance", label: "🔧 Maintenance", activeGrad: "from-emerald-400 to-teal-400 text-slate-950" },
+            { id: "profile", label: "👤 Profile", activeGrad: "from-pink-400 to-rose-400 text-slate-950" }
+          ];
 
       return (
         <div className="max-w-5xl mx-auto pb-16">
-          {/* TOP HEADER */}
-          <header className="bg-slate-900 text-white p-4 shadow-lg sticky top-0 z-30">
+          <header className="bg-gradient-to-r from-indigo-950 via-blue-900 to-purple-950 text-white p-4 shadow-xl sticky top-0 z-30 border-b border-indigo-700/50">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h1 className="text-xl font-extrabold tracking-wide text-amber-400">NEELAMBARI TRANS</h1>
-                <p className="text-xs text-slate-300">
-                  {config.lockedVehicle !== "ALL"
-                    ? `🔒 வண்டி Lock: ${config.lockedVehicle}`
-                    : `🚛 மொத்த வண்டிகள்: ${visibleVehicles.length}`}
-                  {syncing && " • Google Sheet Sync ஆகிறது..."}
-                </p>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-400 to-orange-500 flex items-center justify-center font-black text-slate-950 shadow">
+                  NT
+                </div>
+                <div>
+                  <h1 className="text-lg sm:text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-300">
+                    NEELAMBARI TRANS
+                  </h1>
+                  <p className="text-xs text-indigo-200">
+                    {isAdmin
+                      ? `👑 Owner / Admin • மொத்த வண்டிகள்: ${visibleVehicles.length}`
+                      : `🚛 ${session.name} (@${session.username}) • 🔒 ${lockedVehNo}`}
+                    {syncing && " • ⏳ Sync ஆகிறது..."}
+                  </p>
+                </div>
               </div>
+
               <div className="flex items-center gap-2">
-                {config.sheetUrl && adminUnlocked && (
-                  <a
-                    href={config.sheetUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-2 rounded-lg"
-                  >
-                    📊 Google Sheet திறக்க
+                {installPrompt && (
+                  <button onClick={handleInstallClick} className="bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 text-xs font-extrabold px-3 py-2 rounded-xl shadow">
+                    📲 Install
+                  </button>
+                )}
+                {isAdmin && config.sheetUrl && (
+                  <a href={config.sheetUrl} target="_blank" rel="noopener noreferrer" className="bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-extrabold px-3 py-2 rounded-xl shadow">
+                    📊 Sheet
                   </a>
                 )}
-                <button
-                  onClick={() => setTab("profile")}
-                  className={`text-xs font-bold px-3 py-2 rounded-lg ${
-                    adminUnlocked ? "bg-emerald-800 text-emerald-100" : "bg-slate-700 text-slate-200"
-                  }`}
-                >
-                  {adminUnlocked ? "🔓 Admin Unlocked" : "🔒 Admin PIN"}
+                <button onClick={handleLogout} className="bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-600 hover:to-red-700 text-white text-xs font-extrabold px-3 py-2 rounded-xl shadow">
+                  🚪 Logout
                 </button>
               </div>
             </div>
 
-            {/* 4 MAIN TABS */}
-            <nav className="grid grid-cols-4 gap-1.5 mt-3 pt-2 border-t border-slate-800 text-xs sm:text-sm">
-              {[
-                { id: "dashboard", label: "📊 Dashboard" },
-                { id: "trip", label: "🚛 Trip" },
-                { id: "maintenance", label: "🔧 Maintenance" },
-                { id: "profile", label: "👤 Profile & Admin" }
-              ].map(item => (
+            <nav className={`grid ${isAdmin ? "grid-cols-3" : "grid-cols-4"} gap-2 mt-3 pt-3 border-t border-indigo-800/70 text-xs sm:text-sm`}>
+              {navItems.map(item => (
                 <button
                   key={item.id}
                   onClick={() => setTab(item.id)}
-                  className={`py-2 px-2 rounded-lg font-bold transition text-center ${
+                  className={`py-2.5 px-2 rounded-xl font-extrabold transition-all ${
                     tab === item.id
-                      ? "bg-amber-400 text-slate-950 shadow"
-                      : "bg-slate-800 text-slate-200 hover:bg-slate-700"
+                      ? `bg-gradient-to-r ${item.activeGrad} shadow-md scale-[1.02]`
+                      : "bg-indigo-900/60 text-indigo-100 hover:bg-indigo-800"
                   }`}
                 >
                   {item.label}
@@ -481,7 +1255,7 @@
           </header>
 
           {notice && (
-            <div className="mx-4 mt-3 p-3 rounded-xl bg-amber-100 border border-amber-400 text-amber-950 text-sm font-bold shadow-sm">
+            <div className="mx-4 mt-3 p-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-sm font-extrabold shadow-lg">
               ✅ {notice}
             </div>
           )}
@@ -490,122 +1264,164 @@
             {/* ==================== 1. DASHBOARD ==================== */}
             {tab === "dashboard" && (
               <div className="space-y-5">
-                {/* Summary Cards */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="bg-white p-4 rounded-xl border shadow-sm">
-                    <p className="text-xs text-slate-500 font-semibold">டீசல் மைலேஜ்</p>
-                    <p className="text-xl font-extrabold text-blue-700 mt-1">{dashStats.avgMileage} km/L</p>
-                    <p className="text-[11px] text-slate-400">மொத்தம் {dashStats.totalKm.toLocaleString()} km</p>
+                {topServiceAlerts.length > 0 && (
+                  <div className="space-y-2">
+                    {topServiceAlerts.map((al, idx) => (
+                      <div
+                        key={idx}
+                        className={`p-3.5 rounded-2xl border-2 flex items-center justify-between gap-2 text-xs sm:text-sm font-extrabold shadow-md ${
+                          al.level === "overdue"
+                            ? "bg-gradient-to-r from-rose-600 to-red-600 border-rose-800 text-white"
+                            : "bg-gradient-to-r from-amber-300 to-yellow-400 border-amber-500 text-slate-950"
+                        }`}
+                      >
+                        <div>
+                          <span>{al.level === "overdue" ? "🚨 அவசர சர்வீஸ் Alert:" : "🔔 சர்வீஸ் நினைவூட்டல்:"}</span>{" "}
+                          <span>{al.vehicle} — {al.label} ({al.text})</span>
+                        </div>
+                        <button
+                          onClick={() => setTab("maintenance")}
+                          className="bg-white text-slate-900 px-3 py-1.5 rounded-xl text-xs font-extrabold shadow whitespace-nowrap"
+                        >
+                          பார்க்க ➔
+                        </button>
+                      </div>
+                    ))}
                   </div>
-                  <div className="bg-white p-4 rounded-xl border shadow-sm">
-                    <p className="text-xs text-slate-500 font-semibold">மொத்த அட்வான்ஸ் (வரவு)</p>
-                    <p className="text-xl font-extrabold text-slate-900 mt-1">₹{dashStats.totalAdvance.toLocaleString()}</p>
-                  </div>
-                  <div className="bg-white p-4 rounded-xl border shadow-sm">
-                    <p className="text-xs text-slate-500 font-semibold">மொத்த செலவு</p>
-                    <p className="text-xl font-extrabold text-rose-600 mt-1">₹{dashStats.totalExp.toLocaleString()}</p>
-                  </div>
-                  <div className="bg-white p-4 rounded-xl border shadow-sm">
-                    <p className="text-xs text-slate-500 font-semibold">மீதம் கையிருப்பு</p>
-                    <p className={`text-xl font-extrabold mt-1 ${dashStats.netBalance >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
-                      ₹{dashStats.netBalance.toLocaleString()}
-                    </p>
-                  </div>
-                </div>
+                )}
 
-                {/* Vehicle Wise Alerts: Maintenance + Documents */}
+                {/* டிரைவருக்கு மட்டும் டீசல் மைலேஜ் & வரவு-செலவு கார்டுகள்; Owner / Admin-க்கு மறைக்கப்பட்டுள்ளது */}
+                {!isAdmin && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+                    <div className="bg-gradient-to-br from-blue-600 to-indigo-700 text-white p-4 rounded-2xl shadow-lg">
+                      <p className="text-xs text-blue-100 font-bold">⛽ டீசல் மைலேஜ்</p>
+                      <p className="text-2xl font-black mt-1">{dashStats.avgMileage} <span className="text-xs font-bold">km/L</span></p>
+                      <p className="text-[11px] text-blue-200 mt-1">{dashStats.totalKm.toLocaleString()} km ஓட்டம்</p>
+                    </div>
+                    <div className="bg-gradient-to-br from-amber-500 to-orange-600 text-white p-4 rounded-2xl shadow-lg">
+                      <p className="text-xs text-amber-100 font-bold">💰 அட்வான்ஸ் (வரவு)</p>
+                      <p className="text-2xl font-black mt-1">₹{dashStats.totalAdvance.toLocaleString()}</p>
+                      <p className="text-[11px] text-amber-100 mt-1">மொத்த வரவு</p>
+                    </div>
+                    <div className="bg-gradient-to-br from-rose-500 to-pink-600 text-white p-4 rounded-2xl shadow-lg">
+                      <p className="text-xs text-rose-100 font-bold">💸 மொத்த செலவு</p>
+                      <p className="text-2xl font-black mt-1">₹{dashStats.totalExp.toLocaleString()}</p>
+                      <p className="text-[11px] text-rose-100 mt-1">டிரிப் செலவுகள்</p>
+                    </div>
+                    <div className={`bg-gradient-to-br ${dashStats.netBalance >= 0 ? "from-emerald-500 to-teal-700" : "from-red-600 to-rose-800"} text-white p-4 rounded-2xl shadow-lg`}>
+                      <p className="text-xs text-emerald-100 font-bold">🏦 மீதம் கையிருப்பு</p>
+                      <p className="text-2xl font-black mt-1">₹{dashStats.netBalance.toLocaleString()}</p>
+                      <p className="text-[11px] text-emerald-100 mt-1">நிகர இருப்பு</p>
+                    </div>
+                  </div>
+                )}
+
+                {visibleVoiceNotes.filter(v => v.status === "Pending").length > 0 && (
+                  <div className="bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-400 rounded-2xl p-4 space-y-2.5 shadow">
+                    <h2 className="text-sm font-extrabold text-amber-950">🎙️ வண்டி வேலைகள் தொடர்பான குரல் பதிவுகள் (Voice Notes)</h2>
+                    {visibleVoiceNotes.filter(v => v.status === "Pending").map(vn => (
+                      <div key={vn.id} className="bg-white p-3.5 rounded-xl border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs shadow-sm">
+                        <div className="space-y-1">
+                          <p className="font-extrabold text-indigo-950">🚛 {vn.vehicle} • டிரைவர்: {vn.driver} ({vn.date})</p>
+                          <p className="text-slate-700 font-medium">{vn.noteTitle}</p>
+                          {(vn.remark1 || vn.remark2) && (
+                            <p className="text-[11px] text-indigo-700">குறிப்புகள்: {vn.remark1} {vn.remark2 && `| ${vn.remark2}`}</p>
+                          )}
+                          {vn.audioData && <audio controls src={vn.audioData} className="h-8 mt-1" />}
+                        </div>
+                        {isAdmin && (
+                          <button
+                            onClick={() => toggleVoiceStatus(vn.id)}
+                            className="bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-extrabold px-3.5 py-2 rounded-xl shadow"
+                          >
+                            ✓ சரி செய்யப்பட்டது
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {visibleVehicles.map(v => {
                   const curKm = Number(v.currentKm) || 0;
                   const docs = [
-                    { name: "F.C Expiry", date: v.fcExpiry },
+                    { name: "Fitness Certificate (F.C)", date: v.fcExpiry },
                     { name: "Insurance Expiry", date: v.insuranceExpiry },
-                    { name: "Permit Expiry", date: v.permitExpiry }
+                    { name: "Pollution (PUC) Expiry", date: v.pollutionExpiry }
                   ];
-
                   return (
-                    <div key={v.vehicleNo} className="bg-white rounded-xl border shadow-sm p-4 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between border-b pb-2 gap-2">
+                    <div key={v.vehicleNo} className="bg-white rounded-3xl border border-indigo-100 shadow-lg overflow-hidden">
+                      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-900 text-white p-4 flex flex-wrap justify-between items-center gap-2">
                         <div>
-                          <h2 className="text-lg font-extrabold text-slate-900">🚛 {v.vehicleNo}</h2>
-                          <p className="text-xs text-slate-600">
-                            டிரைவர்: <span className="font-bold">{v.assignedDriver || "Assign செய்யவில்லை"}</span> • தற்போதைய KM: <span className="font-bold text-blue-700">{curKm.toLocaleString()} km</span>
-                          </p>
+                          <h2 className="text-lg font-black text-amber-300">🚛 {v.vehicleNo}</h2>
+                          <p className="text-xs text-indigo-200">டிரைவர்: <b className="text-white">{v.assignedDriver || "Assign செய்யவில்லை"}</b></p>
+                        </div>
+                        <div className="bg-white/10 backdrop-blur px-3.5 py-1.5 rounded-xl border border-white/20 text-xs">
+                          தற்போதைய KM: <b className="text-amber-300 text-sm">{curKm.toLocaleString()} km</b>
                         </div>
                       </div>
 
-                      {/* Maintenance Alerts Grid */}
-                      <div>
-                        <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">
-                          🔧 சர்வீஸ் & பராமரிப்பு எச்சரிக்கை (Maintenance Alerts)
-                        </h3>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                          {SERVICE_RULES.map(rule => {
-                            const lastKm = Number(v.services?.[rule.key]) || 0;
-                            const nextKm = lastKm + rule.interval;
-                            const remKm = nextKm - curKm;
-                            const isOverdue = remKm <= 0;
-                            const isWarning = remKm > 0 && remKm <= rule.warnBefore;
-
-                            return (
-                              <div
-                                key={rule.key}
-                                className={`p-3 rounded-lg border text-xs ${
-                                  isOverdue
-                                    ? "bg-rose-50 border-rose-400 text-rose-950"
-                                    : isWarning
-                                    ? "bg-amber-50 border-amber-400 text-amber-950"
-                                    : "bg-slate-50 border-slate-200 text-slate-800"
-                                }`}
-                              >
-                                <div className="flex justify-between items-start font-bold">
-                                  <span>{rule.label}</span>
-                                  <span>{isOverdue ? "⚠️ உடனடி" : isWarning ? "🔔 அருகில்" : "✅ சரி"}</span>
-                                </div>
-                                <p className="mt-1 text-[11px]">அடுத்த இலக்கு: <b>{nextKm.toLocaleString()} km</b></p>
-                                <p className="mt-0.5 font-extrabold">
-                                  {isOverdue
-                                    ? `${Math.abs(remKm).toLocaleString()} km கடந்துவிட்டது!`
-                                    : `இன்னும் ${remKm.toLocaleString()} km உள்ளது`}
-                                </p>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Documents Expiry Alerts */}
-                      <div>
-                        <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">
-                          📄 வண்டி ஆவணங்கள் (Documents Expiry Alerts)
-                        </h3>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                          {docs.map(d => {
-                            const days = daysUntil(d.date);
-                            const expired = days !== null && days < 0;
-                            const soon = days !== null && days >= 0 && days <= 30;
-                            return (
-                              <div
-                                key={d.name}
-                                className={`p-3 rounded-lg border ${
-                                  expired
-                                    ? "bg-rose-50 border-rose-400 text-rose-950"
-                                    : soon
-                                    ? "bg-amber-50 border-amber-400 text-amber-950"
-                                    : "bg-slate-50 border-slate-200 text-slate-800"
-                                }`}
-                              >
-                                <p className="font-bold">{d.name}</p>
-                                <p className="mt-1">தேதி: <b>{d.date || "பதிவு செய்யவில்லை"}</b></p>
-                                {days !== null && (
-                                  <p className="mt-0.5 font-extrabold">
-                                    {expired
-                                      ? `⚠️ ${Math.abs(days)} நாட்கள் முடிந்துவிட்டது!`
-                                      : `இன்னும் ${days} நாட்கள் உள்ளன`}
+                      <div className="p-4 space-y-4">
+                        <div>
+                          <h3 className="text-xs font-extrabold text-indigo-900 mb-2.5">🔧 Periodic Maintenance நிலை</h3>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            {SERVICE_RULES.map(rule => {
+                              const lastKm = Number(v.services?.[rule.key]) || 0;
+                              const nextKm = lastKm + rule.interval;
+                              const remKm = nextKm - curKm;
+                              const isOver = remKm <= 0;
+                              const isWarn = !isOver && remKm <= rule.warnBefore;
+                              return (
+                                <div
+                                  key={rule.key}
+                                  className={`p-3.5 rounded-2xl border-2 text-xs transition ${
+                                    isOver
+                                      ? "bg-gradient-to-br from-rose-50 to-red-100 border-rose-400 text-rose-950"
+                                      : isWarn
+                                      ? "bg-gradient-to-br from-amber-50 to-yellow-100 border-amber-400 text-amber-950"
+                                      : "bg-gradient-to-br from-emerald-50/70 to-teal-50/70 border-emerald-200 text-slate-800"
+                                  }`}
+                                >
+                                  <p className="font-extrabold">{rule.label}</p>
+                                  <p className="mt-1 text-slate-600">கடைசி: {lastKm.toLocaleString()} | இலக்கு: <b>{nextKm.toLocaleString()} km</b></p>
+                                  <p className={`font-black mt-1 ${isOver ? "text-rose-700" : isWarn ? "text-amber-800" : "text-emerald-700"}`}>
+                                    {isOver ? `⚠️ ${Math.abs(remKm).toLocaleString()} km கடந்துவிட்டது!` : `✅ மீதம் ${remKm.toLocaleString()} km`}
                                   </p>
-                                )}
-                              </div>
-                            );
-                          })}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div>
+                          <h3 className="text-xs font-extrabold text-indigo-900 mb-2.5">📄 வண்டி ஆவணங்கள் (Documents Expiry Alert)</h3>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                            {docs.map(d => {
+                              const days = daysUntil(d.date);
+                              const expired = days !== null && days < 0;
+                              const soon = days !== null && days >= 0 && days <= 30;
+                              return (
+                                <div
+                                  key={d.name}
+                                  className={`p-3.5 rounded-2xl border-2 ${
+                                    expired
+                                      ? "bg-gradient-to-br from-rose-50 to-red-100 border-rose-400"
+                                      : soon
+                                      ? "bg-gradient-to-br from-amber-50 to-yellow-100 border-amber-400"
+                                      : "bg-gradient-to-br from-indigo-50/70 to-blue-50/70 border-indigo-200"
+                                  }`}
+                                >
+                                  <p className="font-extrabold text-slate-900">{d.name}</p>
+                                  <p className="mt-1">தேதி: <b>{d.date || "பதிவு செய்யவில்லை"}</b></p>
+                                  {days !== null && (
+                                    <p className={`font-black mt-1 ${expired ? "text-rose-700" : soon ? "text-amber-800" : "text-indigo-700"}`}>
+                                      {expired ? `⚠️ ${Math.abs(days)} நாட்கள் முடிந்தது!` : `⏳ இன்னும் ${days} நாட்கள் உள்ளன`}
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -614,236 +1430,230 @@
               </div>
             )}
 
-            {/* ==================== 2. TRIP ==================== */}
-            {tab === "trip" && (
+            {/* ==================== 2. TRIP (DRIVER ONLY) ==================== */}
+            {tab === "trip" && !isAdmin && (
               <div className="space-y-5">
-                <form onSubmit={handleTripSubmit} className="bg-white p-4 sm:p-6 rounded-xl border shadow-sm space-y-5">
-                  <h2 className="text-lg font-extrabold text-slate-900 border-b pb-2">🚛 புதிய டிரிப் & செலவு கணக்கு</h2>
-
-                  {/* அடிப்படை டிரிப் விவரங்கள் */}
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <form onSubmit={handleTripSubmit} className="bg-white p-4 sm:p-6 rounded-3xl border border-indigo-100 shadow-xl space-y-4">
+                  <div className="bg-gradient-to-r from-cyan-600 to-blue-700 text-white p-4 rounded-2xl flex flex-wrap justify-between items-center gap-2">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">தேதி (Date)</label>
-                      <input type="date" required value={tripForm.date} onChange={e => setTripForm({ ...tripForm, date: e.target.value })} className="w-full border rounded-lg p-2.5 text-sm" />
+                      <h2 className="text-lg font-extrabold">🚛 புதிய டிரிப் & செலவு கணக்கு</h2>
+                      <p className="text-xs text-cyan-100">அடுத்த தொடர் Trip ID: <b className="bg-white/20 px-2 py-0.5 rounded-lg text-amber-200">{nextUniqueTripId}</b></p>
                     </div>
+                    <div className="bg-amber-300 text-slate-950 px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-md">
+                      📅 கடைசியா என்ட்ரி போட்ட ட்ரிப் தேதி:{" "}
+                      <span className="underline font-black">
+                        {lastEnteredTripDate || "இன்னும் பதிவு இல்லை"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div><label className="block text-xs font-bold text-slate-700 mb-1">தேதி</label><input type="date" required value={tripForm.date} onChange={e => setTripForm({ ...tripForm, date: e.target.value })} className="w-full border-2 border-slate-200 focus:border-blue-500 rounded-xl p-2 text-sm outline-none" /></div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">வண்டி எண் {config.lockedVehicle !== "ALL" && "(Locked)"}</label>
-                      <select
-                        disabled={config.lockedVehicle !== "ALL"}
-                        value={tripForm.vehicle}
-                        onChange={e => setTripForm({ ...tripForm, vehicle: e.target.value })}
-                        className="w-full border rounded-lg p-2.5 text-sm bg-slate-50 font-bold"
-                      >
+                      <label className="block text-xs font-bold text-slate-700 mb-1">வண்டி எண் {lockedVehNo !== "ALL" && "(Locked)"}</label>
+                      <select disabled={lockedVehNo !== "ALL"} value={tripForm.vehicle} onChange={e => setTripForm({ ...tripForm, vehicle: e.target.value })} className="w-full border-2 border-indigo-200 rounded-xl p-2 text-sm bg-indigo-50/50 font-extrabold text-indigo-950">
                         {visibleVehicles.map(v => <option key={v.vehicleNo} value={v.vehicleNo}>{v.vehicleNo}</option>)}
                       </select>
                     </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">டிரைவர் பெயர்</label>
-                      <input type="text" placeholder="டிரைவர் பெயர்" value={tripForm.driver} onChange={e => setTripForm({ ...tripForm, driver: e.target.value })} className="w-full border rounded-lg p-2.5 text-sm" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">கிளீனர் பெயர்</label>
-                      <input type="text" placeholder="கிளீனர் பெயர்" value={tripForm.cleaner} onChange={e => setTripForm({ ...tripForm, cleaner: e.target.value })} className="w-full border rounded-lg p-2.5 text-sm" />
-                    </div>
+                    <div><label className="block text-xs font-bold text-slate-700 mb-1">டிரைவர் பெயர்</label><input type="text" value={tripForm.driver} onChange={e => setTripForm({ ...tripForm, driver: e.target.value })} className="w-full border-2 border-slate-200 focus:border-blue-500 rounded-xl p-2 text-sm outline-none" /></div>
+                    <div><label className="block text-xs font-bold text-slate-700 mb-1">கிளீனர் பெயர்</label><input type="text" value={tripForm.cleaner} onChange={e => setTripForm({ ...tripForm, cleaner: e.target.value })} className="w-full border-2 border-slate-200 focus:border-blue-500 rounded-xl p-2 text-sm outline-none" /></div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">ஆரம்ப இடம் (Starting Point)</label>
-                      <input type="text" required placeholder="எ.கா: தூத்துக்குடி போர்ட்" value={tripForm.startPoint} onChange={e => setTripForm({ ...tripForm, startPoint: e.target.value })} className="w-full border rounded-lg p-2.5 text-sm" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">முடியும் இடம் (Ending Point)</label>
-                      <input type="text" required placeholder="எ.கா: சேலம் / பெங்களூர்" value={tripForm.endPoint} onChange={e => setTripForm({ ...tripForm, endPoint: e.target.value })} className="w-full border rounded-lg p-2.5 text-sm" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">பார்ட்டி பெயர் (Party Name)</label>
-                      <input type="text" placeholder="கம்பெனி / பார்ட்டி பெயர்" value={tripForm.partyName} onChange={e => setTripForm({ ...tripForm, partyName: e.target.value })} className="w-full border rounded-lg p-2.5 text-sm" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">கண்டெய்னர் / லோடு விவரம்</label>
-                      <input type="text" placeholder="கண்டெய்னர் எண் / சரக்கு விவரம்" value={tripForm.loadDetails} onChange={e => setTripForm({ ...tripForm, loadDetails: e.target.value })} className="w-full border rounded-lg p-2.5 text-sm" />
+                    <div><label className="block text-xs font-bold text-slate-700 mb-1">Starting Point</label><input type="text" required value={tripForm.startPoint} onChange={e => setTripForm({ ...tripForm, startPoint: e.target.value })} className="w-full border-2 border-slate-200 focus:border-blue-500 rounded-xl p-2 text-sm outline-none" /></div>
+                    <div><label className="block text-xs font-bold text-slate-700 mb-1">Ending Point</label><input type="text" required value={tripForm.endPoint} onChange={e => setTripForm({ ...tripForm, endPoint: e.target.value })} className="w-full border-2 border-slate-200 focus:border-blue-500 rounded-xl p-2 text-sm outline-none" /></div>
+                    <div><label className="block text-xs font-bold text-slate-700 mb-1">Party Name</label><input type="text" value={tripForm.partyName} onChange={e => setTripForm({ ...tripForm, partyName: e.target.value })} className="w-full border-2 border-slate-200 focus:border-blue-500 rounded-xl p-2 text-sm outline-none" /></div>
+                    <div><label className="block text-xs font-bold text-slate-700 mb-1">Container / Load விவரம்</label><input type="text" value={tripForm.loadDetails} onChange={e => setTripForm({ ...tripForm, loadDetails: e.target.value })} className="w-full border-2 border-slate-200 focus:border-blue-500 rounded-xl p-2 text-sm outline-none" /></div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-2xl border border-blue-200">
+                    <div><label className="block text-xs font-bold text-blue-950 mb-1">ஆரம்ப KM (Starting KM)</label><input type="number" value={tripForm.startKm} onChange={e => setTripForm({ ...tripForm, startKm: e.target.value })} className="w-full border-2 border-blue-200 rounded-xl p-2 text-sm bg-white font-bold" /></div>
+                    <div><label className="block text-xs font-bold text-blue-950 mb-1">முடிவு KM (Ending KM)</label><input type="number" value={tripForm.endKm} onChange={e => setTripForm({ ...tripForm, endKm: e.target.value })} className="w-full border-2 border-blue-200 rounded-xl p-2 text-sm bg-white font-bold" /></div>
+                    <div><label className="block text-xs font-bold text-blue-950 mb-1">டீசல் (லிட்டர்)</label><input type="number" step="0.01" value={tripForm.dieselLiters} onChange={e => setTripForm({ ...tripForm, dieselLiters: e.target.value })} className="w-full border-2 border-blue-200 rounded-xl p-2 text-sm bg-white font-bold" /></div>
+                    <div className="sm:col-span-3 flex flex-wrap gap-3 text-xs font-extrabold text-indigo-950 pt-1">
+                      <span className="bg-white px-3 py-1 rounded-lg border border-blue-200">🛣️ மொத்த தூரம்: {tripCalc.totalKm} km</span>
+                      <span className="bg-white px-3 py-1 rounded-lg border border-blue-200">⛽ மைலேஜ்: {tripCalc.mileage} km/L</span>
                     </div>
                   </div>
 
-                  {/* KM & டீசல் */}
-                  <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 space-y-3">
-                    <h3 className="text-xs font-extrabold text-blue-900">⛽ KM மற்றும் டீசல் விவரம்</h3>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {/* கிளீனர் படி: ஒரு நாளுக்கான தொகை × நாட்கள் */}
+                  <div className="bg-teal-50/70 p-4 rounded-2xl border border-teal-200 space-y-2">
+                    <p className="text-xs font-extrabold text-teal-950">👷 கிளீனர் படி கணக்கு (ஒரு நாளுக்கான தொகை × நாட்கள்)</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
-                        <label className="block text-xs font-semibold mb-1">ஆரம்ப KM</label>
-                        <input type="number" value={tripForm.startKm} onChange={e => setTripForm({ ...tripForm, startKm: e.target.value })} className="w-full border rounded-lg p-2 text-sm bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold mb-1">முடிவு KM</label>
-                        <input type="number" value={tripForm.endKm} onChange={e => setTripForm({ ...tripForm, endKm: e.target.value })} className="w-full border rounded-lg p-2 text-sm bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold mb-1">டீசல் (லிட்டர்)</label>
-                        <input type="number" step="0.01" value={tripForm.dieselLiters} onChange={e => setTripForm({ ...tripForm, dieselLiters: e.target.value })} className="w-full border rounded-lg p-2 text-sm bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold mb-1">டீசல் தொகை (₹)</label>
-                        <input type="number" value={tripForm.dieselAmount} onChange={e => setTripForm({ ...tripForm, dieselAmount: e.target.value })} className="w-full border rounded-lg p-2 text-sm bg-white" />
-                      </div>
-                    </div>
-                    <p className="text-xs font-bold text-blue-900">
-                      மொத்த தூரம்: {tripCalc.totalKm} km | இந்த டிரிப் மைலேஜ்: {tripCalc.mileage} km/L
-                    </p>
-                  </div>
-
-                  {/* தனிச் செலவு கட்டங்கள் */}
-                  <div className="p-3.5 rounded-xl bg-slate-50 border space-y-3">
-                    <h3 className="text-xs font-extrabold text-slate-800">💸 டிரிப் செலவு கணக்குகள் (ரூபாயில்)</h3>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold mb-1">டிரைவர் படி (₹)</label>
-                        <input type="number" value={tripForm.driverPadi} onChange={e => setTripForm({ ...tripForm, driverPadi: e.target.value })} className="w-full border rounded-lg p-2 text-sm bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold mb-1">கிளீனர் படி (₹)</label>
-                        <input type="number" value={tripForm.cleanerPadi} onChange={e => setTripForm({ ...tripForm, cleanerPadi: e.target.value })} className="w-full border rounded-lg p-2 text-sm bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold mb-1">ஹால்ட் படி (Halt ₹)</label>
-                        <input type="number" value={tripForm.haltPadi} onChange={e => setTripForm({ ...tripForm, haltPadi: e.target.value })} className="w-full border rounded-lg p-2 text-sm bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold mb-1">Lift On/Off சார்ஜ் (₹)</label>
-                        <input type="number" value={tripForm.liftCharge} onChange={e => setTripForm({ ...tripForm, liftCharge: e.target.value })} className="w-full border rounded-lg p-2 text-sm bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold mb-1">எடை (Weighbridge ₹)</label>
-                        <input type="number" value={tripForm.weightCharge} onChange={e => setTripForm({ ...tripForm, weightCharge: e.target.value })} className="w-full border rounded-lg p-2 text-sm bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold mb-1">போர்ட் பாஸ் சார்ஜ் (₹)</label>
-                        <input type="number" value={tripForm.portPassCharge} onChange={e => setTripForm({ ...tripForm, portPassCharge: e.target.value })} className="w-full border rounded-lg p-2 text-sm bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold mb-1">கண்டெய்னர் ஏற்ற/இறக்க கூலி (₹)</label>
-                        <input type="number" value={tripForm.containerCoolie} onChange={e => setTripForm({ ...tripForm, containerCoolie: e.target.value })} className="w-full border rounded-lg p-2 text-sm bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold mb-1">லோடு ஏற்ற/இறக்க கூலி (₹)</label>
-                        <input type="number" value={tripForm.loadCoolie} onChange={e => setTripForm({ ...tripForm, loadCoolie: e.target.value })} className="w-full border rounded-lg p-2 text-sm bg-white" />
-                      </div>
-                    </div>
-
-                    {/* 5 கூடுதல் செலவு கட்டங்கள் */}
-                    <div className="pt-2 border-t space-y-2">
-                      <p className="text-xs font-bold text-slate-600">கூடுதல் / இதர செலவுகள் (தேவைப்பட்டால் 5 கட்டங்கள் வரை):</p>
-                      {[1, 2, 3, 4, 5].map(num => (
-                        <div key={num} className="grid grid-cols-3 gap-2">
-                          <input
-                            type="text"
-                            placeholder={`செலவு ${num} விவரம் (எ.கா: டோல் / பஞ்சர்)`}
-                            value={tripForm[`extra${num}Label`]}
-                            onChange={e => setTripForm({ ...tripForm, [`extra${num}Label`]: e.target.value })}
-                            className="col-span-2 border rounded-lg p-2 text-xs bg-white"
-                          />
-                          <input
-                            type="number"
-                            placeholder="தொகை (₹)"
-                            value={tripForm[`extra${num}Amt`]}
-                            onChange={e => setTripForm({ ...tripForm, [`extra${num}Amt`]: e.target.value })}
-                            className="border rounded-lg p-2 text-xs bg-white"
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Advance & Balance Calculation */}
-                  <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
-                      <div>
-                        <label className="block text-xs font-extrabold text-amber-950 mb-1">வாங்கிய அட்வான்ஸ் தொகை (₹)</label>
+                        <label className="block text-xs font-bold mb-1">ஒரு நாளுக்கான படி (₹)</label>
                         <input
                           type="number"
-                          placeholder="0"
-                          value={tripForm.advanceAmount}
-                          onChange={e => setTripForm({ ...tripForm, advanceAmount: e.target.value })}
-                          className="w-full border-2 border-amber-400 rounded-lg p-2.5 text-base font-bold bg-white"
+                          placeholder="உதாரணம்: 200"
+                          value={tripForm.cleanerDailyRate}
+                          onChange={e => setTripForm({ ...tripForm, cleanerDailyRate: e.target.value })}
+                          className="w-full border rounded-xl p-2 text-sm bg-white font-bold"
                         />
                       </div>
-                      <div className="bg-white p-3 rounded-lg border">
-                        <p className="text-xs text-slate-500">மொத்த செலவு</p>
-                        <p className="text-lg font-extrabold text-rose-600">₹{tripCalc.totalExpense.toLocaleString()}</p>
+                      <div>
+                        <label className="block text-xs font-bold mb-1">எத்தனை நாட்கள்</label>
+                        <input
+                          type="number"
+                          step="0.5"
+                          placeholder="உதாரணம்: 2"
+                          value={tripForm.cleanerDays}
+                          onChange={e => setTripForm({ ...tripForm, cleanerDays: e.target.value })}
+                          className="w-full border rounded-xl p-2 text-sm bg-white font-bold"
+                        />
                       </div>
-                      <div className="bg-white p-3 rounded-lg border">
-                        <p className="text-xs text-slate-500">மீதம் கையிருப்பு / இருப்பு</p>
-                        <p className={`text-lg font-extrabold ${tripCalc.balanceAmount >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
-                          ₹{tripCalc.balanceAmount.toLocaleString()}
-                        </p>
+                      <div className="bg-white p-2.5 rounded-xl border border-teal-300 flex flex-col justify-center">
+                        <span className="text-[11px] font-bold text-slate-600">மொத்த கிளீனர் படி</span>
+                        <span className="text-base font-black text-teal-800">₹{tripCalc.cleanerPadi.toLocaleString()}</span>
                       </div>
                     </div>
                   </div>
 
-                  <button type="submit" className="w-full bg-slate-900 hover:bg-slate-800 text-white font-extrabold py-3.5 rounded-xl text-base shadow">
-                    ✅ டிரிப் கணக்கை சேமி & Google Sheet-க்கு அனுப்பு
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-purple-50/60 p-4 rounded-2xl border border-purple-200">
+                    <div><label className="block text-xs font-bold mb-1">டிரைவர் படி (₹)</label><input type="number" value={tripForm.driverPadi} onChange={e => setTripForm({ ...tripForm, driverPadi: e.target.value })} className="w-full border rounded-xl p-2 text-sm bg-white" /></div>
+                    <div><label className="block text-xs font-bold mb-1">ஹால்ட் படி (₹)</label><input type="number" value={tripForm.haltPadi} onChange={e => setTripForm({ ...tripForm, haltPadi: e.target.value })} className="w-full border rounded-xl p-2 text-sm bg-white" /></div>
+                    <div><label className="block text-xs font-bold mb-1">Lift On/Off (₹)</label><input type="number" value={tripForm.liftCharge} onChange={e => setTripForm({ ...tripForm, liftCharge: e.target.value })} className="w-full border rounded-xl p-2 text-sm bg-white" /></div>
+                    <div><label className="block text-xs font-bold mb-1">எடை (₹)</label><input type="number" value={tripForm.weightCharge} onChange={e => setTripForm({ ...tripForm, weightCharge: e.target.value })} className="w-full border rounded-xl p-2 text-sm bg-white" /></div>
+                    <div><label className="block text-xs font-bold mb-1">போர்ட் பாஸ் (₹)</label><input type="number" value={tripForm.portPassCharge} onChange={e => setTripForm({ ...tripForm, portPassCharge: e.target.value })} className="w-full border rounded-xl p-2 text-sm bg-white" /></div>
+                    <div><label className="block text-xs font-bold mb-1">கண்டெய்னர் கூலி (₹)</label><input type="number" value={tripForm.containerCoolie} onChange={e => setTripForm({ ...tripForm, containerCoolie: e.target.value })} className="w-full border rounded-xl p-2 text-sm bg-white" /></div>
+                    <div><label className="block text-xs font-bold mb-1">லோடு கூலி (₹)</label><input type="number" value={tripForm.loadCoolie} onChange={e => setTripForm({ ...tripForm, loadCoolie: e.target.value })} className="w-full border rounded-xl p-2 text-sm bg-white" /></div>
+                  </div>
+
+                  <div className="space-y-2 bg-slate-50 p-3.5 rounded-2xl border">
+                    <p className="text-xs font-extrabold text-indigo-950">➕ இதர செலவுகள் (விவரம் & தொகை தனித்தனி Cell-ல் சேமிக்கப்படும்):</p>
+                    {[1, 2, 3, 4, 5].map(num => (
+                      <div key={num} className="grid grid-cols-3 gap-2">
+                        <input type="text" placeholder={`இதர செலவு ${num} விவரம்`} value={tripForm[`extra${num}Label`]} onChange={e => setTripForm({ ...tripForm, [`extra${num}Label`]: e.target.value })} className="col-span-2 border rounded-xl p-2 text-xs bg-white" />
+                        <input type="number" placeholder="தொகை (₹)" value={tripForm[`extra${num}Amt`]} onChange={e => setTripForm({ ...tripForm, [`extra${num}Amt`]: e.target.value })} className="border rounded-xl p-2 text-xs bg-white" />
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* டிரிப் பக்கத்திற்கான 2 குறிப்பு கட்டங்கள் */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-indigo-50/70 p-3.5 rounded-2xl border border-indigo-200">
+                    <div>
+                      <label className="block text-xs font-extrabold text-indigo-950 mb-1">📝 டிரிப் குறிப்பு 1 (Remark 1)</label>
+                      <input type="text" placeholder="குறிப்பு 1 எழுதவும்..." value={tripForm.remark1} onChange={e => setTripForm({ ...tripForm, remark1: e.target.value })} className="w-full border rounded-xl p-2 text-xs bg-white" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-extrabold text-indigo-950 mb-1">📝 டிரிப் குறிப்பு 2 (Remark 2)</label>
+                      <input type="text" placeholder="குறிப்பு 2 எழுதவும்..." value={tripForm.remark2} onChange={e => setTripForm({ ...tripForm, remark2: e.target.value })} className="w-full border rounded-xl p-2 text-xs bg-white" />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-gradient-to-r from-amber-100 to-orange-100 p-4 rounded-2xl border-2 border-amber-300">
+                    <div>
+                      <label className="block text-xs font-extrabold text-amber-950 mb-1">அட்வான்ஸ் தொகை (₹)</label>
+                      <input type="number" value={tripForm.advanceAmount} onChange={e => setTripForm({ ...tripForm, advanceAmount: e.target.value })} className="w-full border-2 border-amber-400 rounded-xl p-2 text-sm font-extrabold bg-white" />
+                    </div>
+                    <div className="bg-white p-3 rounded-xl border border-rose-200 shadow-sm">
+                      <p className="text-xs text-slate-500 font-bold">மொத்த செலவு</p>
+                      <p className="text-lg font-black text-rose-600">₹{tripCalc.totalExpense.toLocaleString()}</p>
+                    </div>
+                    <div className="bg-white p-3 rounded-xl border border-emerald-200 shadow-sm">
+                      <p className="text-xs text-slate-500 font-bold">மீதம் கையிருப்பு</p>
+                      <p className={`text-lg font-black ${tripCalc.balanceAmount >= 0 ? "text-emerald-700" : "text-rose-700"}`}>₹{tripCalc.balanceAmount.toLocaleString()}</p>
+                    </div>
+                  </div>
+
+                  <button type="submit" disabled={savingTrip} className="w-full bg-gradient-to-r from-indigo-900 via-blue-800 to-purple-900 hover:opacity-95 disabled:opacity-60 text-white font-extrabold py-4 rounded-2xl shadow-lg">
+                    {savingTrip ? "சேமிக்கப்படுகிறது..." : `✅ சேமி (${nextUniqueTripId}) & Google Sheet-க்கு அனுப்பு`}
                   </button>
                 </form>
 
-                {/* Recent Trips List */}
-                <div className="bg-white p-4 rounded-xl border shadow-sm">
-                  <h3 className="font-bold text-sm mb-3">சமீபத்தில் பதிவான டிரிப்புகள்</h3>
-                  {visibleTrips.length === 0 ? (
-                    <p className="text-xs text-slate-500">இன்னும் டிரிப் பதிவுகள் இல்லை.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {visibleTrips.slice(0, 10).map(t => (
-                        <div key={t.id} className="p-3 rounded-lg bg-slate-50 border text-xs flex flex-wrap justify-between gap-2">
-                          <div>
-                            <span className="font-extrabold text-slate-900">{t.vehicle}</span> • <span>{t.date}</span> • <b>{t.startPoint} ➔ {t.endPoint}</b>
-                            <p className="text-slate-600 mt-0.5">டிரைவர்: {t.driver || "-"} | பார்ட்டி: {t.partyName || "-"} | மைலேஜ்: {t.mileage} km/L</p>
-                          </div>
-                          <div className="text-right">
-                            <p>அட்வான்ஸ்: ₹{Number(t.advanceAmount || 0).toLocaleString()} | செலவு: <b className="text-rose-600">₹{Number(t.totalExpense || 0).toLocaleString()}</b></p>
-                            <p className={`font-extrabold ${Number(t.balanceAmount) >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
-                              மீதம் இருப்பு: ₹{Number(t.balanceAmount || 0).toLocaleString()}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
+                {/* டீபால்ட்டாக சமீபத்திய 10 டிரிப்கள் பட்டியல் */}
+                {visibleTrips.length > 0 && (
+                  <div className="bg-white p-4 rounded-3xl border border-indigo-100 shadow-lg space-y-3">
+                    <div className="flex flex-wrap justify-between items-center gap-2 border-b pb-2">
+                      <h3 className="font-extrabold text-sm text-indigo-950">
+                        📋 டிரிப் பட்டியல் ({showAllTrips ? `அனைத்தும் (${visibleTrips.length})` : `சமீபத்திய ${displayedTrips.length} டிரிப்கள்`})
+                      </h3>
+                      {visibleTrips.length > 10 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllTrips(!showAllTrips)}
+                          className="bg-indigo-100 hover:bg-indigo-200 text-indigo-900 text-xs font-extrabold px-3 py-1.5 rounded-xl"
+                        >
+                          {showAllTrips ? "சமீபத்திய 10 மட்டும் காட்டு" : `அனைத்தையும் காட்டு (${visibleTrips.length})`}
+                        </button>
+                      )}
                     </div>
-                  )}
-                </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs text-left">
+                        <thead className="bg-indigo-50 text-indigo-950 font-extrabold border-b">
+                          <tr>
+                            <th className="p-2.5">Trip ID</th>
+                            <th className="p-2.5">தேதி</th>
+                            <th className="p-2.5">இடம்</th>
+                            <th className="p-2.5">KM</th>
+                            <th className="p-2.5">செலவு / அட்வான்ஸ்</th>
+                            <th className="p-2.5">குறிப்புகள்</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {displayedTrips.map(t => (
+                            <tr key={t.id} className="border-b hover:bg-indigo-50/40">
+                              <td className="p-2.5 font-black text-blue-700">{t.id}</td>
+                              <td className="p-2.5 font-bold">{t.date}</td>
+                              <td className="p-2.5">{t.startPoint} ➔ {t.endPoint}</td>
+                              <td className="p-2.5">{Number(t.startKm || 0).toLocaleString()} - {Number(t.endKm || 0).toLocaleString()} ({t.totalKm} km)</td>
+                              <td className="p-2.5">செலவு: ₹{Number(t.totalExpense || 0).toLocaleString()} | அட்வான்ஸ்: ₹{Number(t.advanceAmount || 0).toLocaleString()}</td>
+                              <td className="p-2.5 text-slate-600">{[t.remark1, t.remark2].filter(Boolean).join(" | ") || "-"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* ==================== 3. MAINTENANCE & TYRE MANAGEMENT ==================== */}
+            {/* ==================== 3. MAINTENANCE ==================== */}
             {tab === "maintenance" && (
               <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-2 bg-white p-2 rounded-xl border shadow-sm">
-                  <button
-                    onClick={() => setTyreSubTab("periodic")}
-                    className={`py-2.5 rounded-lg text-xs sm:text-sm font-extrabold ${
-                      tyreSubTab === "periodic" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700"
-                    }`}
-                  >
-                    🔧 ஆயில் & Periodic Maintenance
-                  </button>
-                  <button
-                    onClick={() => setTyreSubTab("tyres")}
-                    className={`py-2.5 rounded-lg text-xs sm:text-sm font-extrabold ${
-                      tyreSubTab === "tyres" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700"
-                    }`}
-                  >
-                    🛞 டயர் மேனேஜ்மென்ட் (Tyre Management)
-                  </button>
+                {/* Maintenance பக்கத்திற்கான பொதுவான 2 குறிப்பு கட்டங்கள் */}
+                <div className="bg-white p-4 rounded-3xl border border-indigo-100 shadow-md grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-extrabold text-indigo-950 mb-1">📝 Maintenance பொது குறிப்பு 1 (Remark 1)</label>
+                    <input
+                      type="text"
+                      placeholder="பராமரிப்பு குறிப்பு 1..."
+                      value={maintGeneralRemarks.remark1}
+                      onChange={e => setMaintGeneralRemarks({ ...maintGeneralRemarks, remark1: e.target.value })}
+                      className="w-full border rounded-xl p-2 text-xs bg-indigo-50/30"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-extrabold text-indigo-950 mb-1">📝 Maintenance பொது குறிப்பு 2 (Remark 2)</label>
+                    <input
+                      type="text"
+                      placeholder="பராமரிப்பு குறிப்பு 2..."
+                      value={maintGeneralRemarks.remark2}
+                      onChange={e => setMaintGeneralRemarks({ ...maintGeneralRemarks, remark2: e.target.value })}
+                      className="w-full border rounded-xl p-2 text-xs bg-indigo-50/30"
+                    />
+                  </div>
                 </div>
 
-                {tyreSubTab === "periodic" && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-white p-2 rounded-2xl border border-indigo-100 shadow-md">
+                  <button onClick={() => setMaintSubTab("periodic")} className={`py-2.5 px-2 rounded-xl text-xs font-extrabold transition ${maintSubTab === "periodic" ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow" : "bg-slate-100 text-slate-700"}`}>🔧 Periodic Service</button>
+                  <button onClick={() => setMaintSubTab("other")} className={`py-2.5 px-2 rounded-xl text-xs font-extrabold transition ${maintSubTab === "other" ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow" : "bg-slate-100 text-slate-700"}`}>🛠️ பிற வேலைகள்</button>
+                  <button onClick={() => setMaintSubTab("tyres")} className={`py-2.5 px-2 rounded-xl text-xs font-extrabold transition ${maintSubTab === "tyres" ? "bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow" : "bg-slate-100 text-slate-700"}`}>🛞 Tyre Management</button>
+                  <button onClick={() => setMaintSubTab("voice")} className={`py-2.5 px-2 rounded-xl text-xs font-extrabold transition ${maintSubTab === "voice" ? "bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow" : "bg-slate-100 text-slate-700"}`}>🎙️ Owner Voice Note</button>
+                </div>
+
+                {/* 3A. PERIODIC SERVICE (JEEP & TRAILER SEPARATE FOR TYRE POWDER & GREASE PACKING + 2 REMARKS EACH) */}
+                {maintSubTab === "periodic" && (
                   <div className="space-y-4">
                     {visibleVehicles.map(v => {
                       const curKm = Number(v.currentKm) || 0;
                       return (
-                        <div key={v.vehicleNo} className="bg-white p-4 rounded-xl border shadow-sm space-y-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-                            <h3 className="font-extrabold text-base">{v.vehicleNo}</h3>
-                            <div className="flex items-center gap-2 text-xs">
-                              <span className="font-semibold">தற்போதைய KM:</span>
+                        <div key={v.vehicleNo} className="bg-white p-4 rounded-3xl border border-emerald-100 shadow-lg space-y-3">
+                          <div className="flex flex-wrap justify-between items-center border-b pb-2.5 gap-2">
+                            <h3 className="font-black text-base text-indigo-950">🚛 {v.vehicleNo}</h3>
+                            <div className="flex items-center gap-2 text-xs bg-indigo-50 px-3 py-1.5 rounded-xl border border-indigo-200">
+                              <span className="font-bold text-indigo-950">தற்போதைய KM:</span>
                               <input
                                 type="number"
                                 value={curKm}
@@ -851,7 +1661,7 @@
                                   const val = Number(e.target.value) || 0;
                                   setVehicles(prev => prev.map(item => item.vehicleNo === v.vehicleNo ? { ...item, currentKm: val } : item));
                                 }}
-                                className="border rounded-lg px-2.5 py-1 w-28 font-bold"
+                                className="border rounded-lg px-2 py-1 w-28 font-extrabold bg-white text-blue-700"
                               />
                             </div>
                           </div>
@@ -861,23 +1671,51 @@
                               const lastKm = Number(v.services?.[rule.key]) || 0;
                               const nextKm = lastKm + rule.interval;
                               const remKm = nextKm - curKm;
+                              const rKey = `${v.vehicleNo}_${rule.key}`;
+                              const remObj = periodicRemarks[rKey] || { remark1: "", remark2: "" };
                               return (
-                                <div key={rule.key} className="p-3 rounded-lg bg-slate-50 border flex items-center justify-between gap-2">
-                                  <div>
+                                <div key={rule.key} className="p-3.5 rounded-2xl bg-gradient-to-br from-slate-50 to-emerald-50/40 border border-slate-200 space-y-2">
+                                  <div className="flex justify-between items-center gap-2">
                                     <p className="font-extrabold text-sm text-slate-900">{rule.label}</p>
-                                    <p className="text-slate-600 mt-0.5">கடைசி KM: <b>{lastKm.toLocaleString()}</b> | அடுத்தது: <b>{nextKm.toLocaleString()} km</b></p>
-                                    <p className={`font-bold mt-0.5 ${remKm <= 0 ? "text-rose-600" : "text-blue-700"}`}>
-                                      {remKm <= 0 ? `⚠️ ${Math.abs(remKm).toLocaleString()} km கடந்துவிட்டது` : `மீதம்: ${remKm.toLocaleString()} km`}
-                                    </p>
+                                    <span className={`px-2 py-0.5 rounded-lg font-extrabold whitespace-nowrap ${remKm <= 0 ? "bg-rose-100 text-rose-700" : "bg-blue-100 text-blue-800"}`}>
+                                      {remKm <= 0 ? `${Math.abs(remKm).toLocaleString()} km தாண்டியது` : `மீதம் ${remKm.toLocaleString()} km`}
+                                    </span>
                                   </div>
-                                  {adminUnlocked && (
+                                  <div className="flex items-center gap-2">
+                                    <label className="text-[11px] font-bold text-slate-700 whitespace-nowrap">முந்தைய சர்வீஸ் KM:</label>
+                                    <input
+                                      type="number"
+                                      value={lastKm}
+                                      onChange={e => handleLastServiceKmChange(v.vehicleNo, rule.key, e.target.value)}
+                                      className="border-2 border-indigo-200 focus:border-indigo-500 rounded-lg px-2 py-1 w-28 font-extrabold bg-white outline-none"
+                                    />
                                     <button
-                                      onClick={() => handleServiceReset(v.vehicleNo, rule.key, rule.label, rule.interval)}
-                                      className="bg-amber-400 hover:bg-amber-500 text-slate-950 font-extrabold px-3 py-2 rounded-lg whitespace-nowrap"
+                                      type="button"
+                                      onClick={() => handleSavePeriodicService(v.vehicleNo, rule)}
+                                      className="bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-500 hover:to-orange-500 text-slate-950 font-extrabold px-3 py-1 rounded-lg shadow-sm"
                                     >
-                                      Reset
+                                      சேமி
                                     </button>
-                                  )}
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                                    <input
+                                      type="text"
+                                      placeholder="குறிப்பு 1 (Remark 1)"
+                                      value={remObj.remark1}
+                                      onChange={e => handlePeriodicRemarkChange(v.vehicleNo, rule.key, "remark1", e.target.value)}
+                                      className="border rounded-lg px-2 py-1 text-[11px] bg-white"
+                                    />
+                                    <input
+                                      type="text"
+                                      placeholder="குறிப்பு 2 (Remark 2)"
+                                      value={remObj.remark2}
+                                      onChange={e => handlePeriodicRemarkChange(v.vehicleNo, rule.key, "remark2", e.target.value)}
+                                      className="border rounded-lg px-2 py-1 text-[11px] bg-white"
+                                    />
+                                  </div>
+                                  <p className="text-[11px] text-slate-600">
+                                    Interval: {rule.interval.toLocaleString()} km • அடுத்த இலக்கு: <b>{nextKm.toLocaleString()} km</b>
+                                  </p>
                                 </div>
                               );
                             })}
@@ -888,52 +1726,239 @@
                   </div>
                 )}
 
-                {tyreSubTab === "tyres" && (
-                  <div className="space-y-5">
-                    <form onSubmit={handleTyreSubmit} className="bg-white p-4 sm:p-6 rounded-xl border shadow-sm space-y-4">
-                      <h2 className="text-base font-extrabold text-slate-900 border-b pb-2">🛞 டயர் மாட்டிய / கழட்டிய விவரம் பதிவு</h2>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {/* 3B. OTHER MAINTENANCE (+ 2 REMARKS) */}
+                {maintSubTab === "other" && (
+                  <div className="space-y-4">
+                    <form onSubmit={handleOtherWorkSubmit} className="bg-white p-5 rounded-3xl border border-blue-100 shadow-lg space-y-3">
+                      <h3 className="font-extrabold text-base text-blue-950 border-b pb-2">🛠️ பிற பராமரிப்பு வேலைகள் பதிவு</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold mb-1">தேதி</label>
+                          <input type="date" required value={otherWorkForm.date} onChange={e => setOtherWorkForm({ ...otherWorkForm, date: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
                         <div>
                           <label className="block text-xs font-bold mb-1">வண்டி எண்</label>
-                          <select
-                            disabled={config.lockedVehicle !== "ALL"}
-                            value={tyreForm.vehicle}
-                            onChange={e => setTyreForm({ ...tyreForm, vehicle: e.target.value })}
-                            className="w-full border rounded-lg p-2.5 text-sm bg-white font-bold"
-                          >
+                          <select disabled={lockedVehNo !== "ALL"} value={otherWorkForm.vehicle} onChange={e => setOtherWorkForm({ ...otherWorkForm, vehicle: e.target.value })} className="w-full border rounded-xl p-2 text-sm bg-blue-50/50 font-extrabold">
                             {visibleVehicles.map(v => <option key={v.vehicleNo} value={v.vehicleNo}>{v.vehicleNo}</option>)}
                           </select>
                         </div>
                         <div>
-                          <label className="block text-xs font-bold mb-1">டயர் ID / சீரியல் எண்</label>
-                          <input type="text" required placeholder="எ.கா: MRF-98452" value={tyreForm.tyreId} onChange={e => setTyreForm({ ...tyreForm, tyreId: e.target.value })} className="w-full border rounded-lg p-2.5 text-sm" />
+                          <label className="block text-xs font-bold mb-1">வேலை வகை</label>
+                          <select value={otherWorkForm.workType} onChange={e => setOtherWorkForm({ ...otherWorkForm, workType: e.target.value })} className="w-full border rounded-xl p-2 text-sm bg-white font-semibold">
+                            {OTHER_WORK_TYPES.map(w => <option key={w} value={w}>{w}</option>)}
+                          </select>
                         </div>
                         <div>
-                          <label className="block text-xs font-bold mb-1">டயர் கம்பெனி (Tyre Make)</label>
-                          <input type="text" required placeholder="எ.கா: MRF / Apollo / JK" value={tyreForm.tyreMake} onChange={e => setTyreForm({ ...tyreForm, tyreMake: e.target.value })} className="w-full border rounded-lg p-2.5 text-sm" />
+                          <label className="block text-xs font-bold mb-1">செய்த KM</label>
+                          <input type="number" placeholder="KM" value={otherWorkForm.km} onChange={e => setOtherWorkForm({ ...otherWorkForm, km: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="sm:col-span-2">
+                          <label className="block text-xs font-bold mb-1">செய்த வேலை / மாற்றிய Spares விவரம்</label>
+                          <input type="text" required value={otherWorkForm.description} onChange={e => setOtherWorkForm({ ...otherWorkForm, description: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">செலவு தொகை (₹)</label>
+                          <input type="number" value={otherWorkForm.cost} onChange={e => setOtherWorkForm({ ...otherWorkForm, cost: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-blue-50/50 p-3 rounded-2xl border border-blue-100">
+                        <div>
+                          <label className="block text-xs font-bold mb-1">📝 குறிப்பு 1 (Remark 1)</label>
+                          <input type="text" placeholder="குறிப்பு 1..." value={otherWorkForm.remark1} onChange={e => setOtherWorkForm({ ...otherWorkForm, remark1: e.target.value })} className="w-full border rounded-xl p-2 text-xs bg-white" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">📝 குறிப்பு 2 (Remark 2)</label>
+                          <input type="text" placeholder="குறிப்பு 2..." value={otherWorkForm.remark2} onChange={e => setOtherWorkForm({ ...otherWorkForm, remark2: e.target.value })} className="w-full border rounded-xl p-2 text-xs bg-white" />
+                        </div>
+                      </div>
+                      <button type="submit" className="w-full bg-gradient-to-r from-blue-600 to-indigo-700 text-white font-extrabold py-3 rounded-2xl text-sm shadow">
+                        ✅ பராமரிப்பு வேலையை சேமி
+                      </button>
+                    </form>
+
+                    {visibleOtherWorks.length > 0 && (
+                      <div className="bg-white p-4 rounded-3xl border shadow space-y-2">
+                        <h4 className="font-extrabold text-xs text-indigo-900">பதிவு செய்யப்பட்ட பிற வேலைகள்</h4>
+                        {visibleOtherWorks.map(w => (
+                          <div key={w.id} className="p-3 rounded-2xl bg-gradient-to-r from-slate-50 to-blue-50/50 border text-xs flex justify-between items-center">
+                            <div>
+                              <span className="font-extrabold text-indigo-950">{w.vehicle}</span> • <span>{w.date}</span> • <b className="text-blue-700">{w.workType}</b>
+                              <p className="text-slate-700 mt-0.5">{w.description} ({Number(w.km || 0).toLocaleString()} km)</p>
+                              {(w.remark1 || w.remark2) && (
+                                <p className="text-[11px] text-indigo-700 mt-0.5">குறிப்புகள்: {[w.remark1, w.remark2].filter(Boolean).join(" | ")}</p>
+                              )}
+                            </div>
+                            <div className="font-black text-rose-600 text-sm">₹{Number(w.cost || 0).toLocaleString()}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 3C. TYRE MANAGEMENT (SEARCH BY TYRE ID + 2 REMARKS) */}
+                {maintSubTab === "tyres" && (
+                  <div className="space-y-4">
+                    <div className="bg-white p-5 rounded-3xl border-2 border-indigo-200 shadow-lg space-y-3">
+                      <h3 className="font-extrabold text-base text-indigo-950">🔎 மாட்டிய டயரை Tyre ID வைத்துத் தேடி Update செய்யவும்</h3>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          placeholder="Tyre ID (அல்லது வண்டி எண்) உள்ளிடவும்..."
+                          value={tyreSearchId}
+                          onChange={e => {
+                            setTyreSearchId(e.target.value);
+                            setSelectedTyreId(null);
+                          }}
+                          className="flex-1 border-2 border-indigo-200 focus:border-indigo-600 rounded-xl p-2.5 text-sm font-bold outline-none"
+                        />
+                        {tyreSearchId && (
+                          <button
+                            type="button"
+                            onClick={() => { setTyreSearchId(""); setSelectedTyreId(null); }}
+                            className="bg-slate-200 hover:bg-slate-300 text-slate-800 font-extrabold px-4 py-2 rounded-xl text-xs"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+
+                      {matchingTyres.length > 1 && (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {matchingTyres.map(mt => (
+                            <button
+                              key={mt.id}
+                              type="button"
+                              onClick={() => setSelectedTyreId(mt.id)}
+                              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border ${
+                                activeSearchedTyre?.id === mt.id
+                                  ? "bg-indigo-700 text-white border-indigo-700"
+                                  : "bg-indigo-50 text-indigo-950 border-indigo-200"
+                              }`}
+                            >
+                              {mt.tyreId} ({mt.vehicle} • {mt.position})
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {tyreSearchId.trim() !== "" && !activeSearchedTyre && (
+                        <p className="text-xs font-bold text-rose-600 bg-rose-50 p-3 rounded-xl border border-rose-200">
+                          ⚠️ "{tyreSearchId}" என்ற Tyre ID எதுவும் கிடைக்கவில்லை.
+                        </p>
+                      )}
+
+                      {activeSearchedTyre && (
+                        <form onSubmit={handleSaveSearchedTyreUpdate} className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50 via-purple-50 to-amber-50 border-2 border-purple-300 space-y-3">
+                          <div className="flex flex-wrap justify-between items-center gap-2 border-b border-purple-200 pb-2 text-xs">
+                            <div>
+                              <span className="font-black text-sm text-indigo-950">🛞 Tyre ID: {activeSearchedTyre.tyreId}</span>
+                              <span className="ml-2 font-bold text-purple-800">({activeSearchedTyre.tyreMake} • {activeSearchedTyre.buttonType})</span>
+                            </div>
+                            <span className="bg-white px-2.5 py-1 rounded-lg border font-bold text-slate-700">
+                              {activeSearchedTyre.vehicle} • {activeSearchedTyre.position}
+                            </span>
+                          </div>
+
+                          <p className="text-xs text-slate-700">
+                            மாட்டிய தேதி: <b>{activeSearchedTyre.fittedDate}</b> • மாட்டிய KM: <b className="text-blue-800">{Number(activeSearchedTyre.fittedKm || 0).toLocaleString()} km</b>
+                          </p>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-xs font-extrabold text-slate-800 mb-1">கழட்டிய தேதி</label>
+                              <input
+                                type="date"
+                                required
+                                value={tyreUpdateDraft.removedDate}
+                                onChange={e => setTyreUpdateDraft({ ...tyreUpdateDraft, removedDate: e.target.value })}
+                                className="w-full border-2 border-purple-200 rounded-xl p-2 text-xs bg-white font-bold"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-extrabold text-slate-800 mb-1">கழட்டிய KM</label>
+                              <input
+                                type="number"
+                                required
+                                placeholder="Removed KM"
+                                value={tyreUpdateDraft.removedKm}
+                                onChange={e => setTyreUpdateDraft({ ...tyreUpdateDraft, removedKm: e.target.value })}
+                                className="w-full border-2 border-purple-200 rounded-xl p-2 text-xs bg-white font-bold"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-extrabold text-slate-800 mb-1">கழட்டியதன் நோக்கம்</label>
+                              <select
+                                value={tyreUpdateDraft.removalReason}
+                                onChange={e => setTyreUpdateDraft({ ...tyreUpdateDraft, removalReason: e.target.value })}
+                                className="w-full border-2 border-purple-200 rounded-xl p-2 text-xs bg-white font-bold"
+                              >
+                                {REMOVAL_REASONS.map(r => <option key={r} value={r}>{r}</option>)}
+                              </select>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input
+                              type="text"
+                              placeholder="📝 குறிப்பு 1 (Remark 1)"
+                              value={tyreUpdateDraft.remark1}
+                              onChange={e => setTyreUpdateDraft({ ...tyreUpdateDraft, remark1: e.target.value })}
+                              className="border border-purple-200 rounded-xl p-2 text-xs bg-white"
+                            />
+                            <input
+                              type="text"
+                              placeholder="📝 குறிப்பு 2 (Remark 2)"
+                              value={tyreUpdateDraft.remark2}
+                              onChange={e => setTyreUpdateDraft({ ...tyreUpdateDraft, remark2: e.target.value })}
+                              className="border border-purple-200 rounded-xl p-2 text-xs bg-white"
+                            />
+                          </div>
+
+                          <div className="p-2.5 rounded-xl bg-white border border-purple-200 flex items-center justify-between text-xs">
+                            <span className="font-bold text-slate-700">புதிய Tyre Life KM:</span>
+                            <span className="text-base font-black text-purple-700">{searchedUpdateLifeKm.toLocaleString()} km</span>
+                          </div>
+
+                          <button type="submit" className="w-full bg-gradient-to-r from-indigo-700 via-purple-700 to-pink-600 text-white font-extrabold py-2.5 rounded-xl text-xs sm:text-sm shadow">
+                            ✅ கழட்டிய தேதி & KM Update செய்
+                          </button>
+                        </form>
+                      )}
+                    </div>
+
+                    <form onSubmit={handleTyreSubmit} className="bg-white p-5 rounded-3xl border border-purple-100 shadow-lg space-y-3">
+                      <h3 className="font-extrabold text-base text-purple-950 border-b pb-2">➕ புதிய டயர் பதிவு & Tyre Life KM</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold mb-1">வண்டி எண்</label>
+                          <select disabled={lockedVehNo !== "ALL"} value={tyreForm.vehicle} onChange={e => setTyreForm({ ...tyreForm, vehicle: e.target.value })} className="w-full border rounded-xl p-2 text-sm bg-purple-50/50 font-extrabold">
+                            {visibleVehicles.map(v => <option key={v.vehicleNo} value={v.vehicleNo}>{v.vehicleNo}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Tyre ID</label>
+                          <input type="text" required placeholder="டயர் நம்பர்" value={tyreForm.tyreId} onChange={e => setTyreForm({ ...tyreForm, tyreId: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Tyre Make</label>
+                          <input type="text" required placeholder="MRF / Apollo / JK" value={tyreForm.tyreMake} onChange={e => setTyreForm({ ...tyreForm, tyreMake: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
                         </div>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs font-bold mb-1">பட்டன் வகை (Button Type)</label>
-                          <select
-                            value={tyreForm.buttonType}
-                            onChange={e => setTyreForm({ ...tyreForm, buttonType: e.target.value })}
-                            className="w-full border rounded-lg p-2.5 text-sm bg-white font-semibold"
-                          >
+                          <label className="block text-xs font-bold mb-1">பட்டன் வகை</label>
+                          <select value={tyreForm.buttonType} onChange={e => setTyreForm({ ...tyreForm, buttonType: e.target.value })} className="w-full border rounded-xl p-2 text-sm bg-white">
                             {BUTTON_TYPES.map(b => <option key={b} value={b}>{b}</option>)}
                           </select>
                         </div>
                         <div>
-                          <label className="block text-xs font-bold mb-1">எந்த பக்கம் மாட்டியது (Position)</label>
-                          <select
-                            value={tyreForm.position}
-                            onChange={e => setTyreForm({ ...tyreForm, position: e.target.value })}
-                            className="w-full border rounded-lg p-2.5 text-sm bg-white font-semibold"
-                          >
-                            {TYRE_POSITIONS.map(pos => <option key={pos} value={pos}>{pos}</option>)}
+                          <label className="block text-xs font-bold mb-1">எந்த பக்கம் மாட்டியது</label>
+                          <select value={tyreForm.position} onChange={e => setTyreForm({ ...tyreForm, position: e.target.value })} className="w-full border rounded-xl p-2 text-sm bg-white">
+                            {TYRE_POSITIONS.map(p => <option key={p} value={p}>{p}</option>)}
                           </select>
                         </div>
                       </div>
@@ -941,61 +1966,170 @@
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <div>
                           <label className="block text-xs font-bold mb-1">மாட்டிய தேதி</label>
-                          <input type="date" required value={tyreForm.fittedDate} onChange={e => setTyreForm({ ...tyreForm, fittedDate: e.target.value })} className="w-full border rounded-lg p-2 text-sm" />
+                          <input type="date" required value={tyreForm.fittedDate} onChange={e => setTyreForm({ ...tyreForm, fittedDate: e.target.value })} className="w-full border rounded-xl p-2 text-xs" />
                         </div>
                         <div>
                           <label className="block text-xs font-bold mb-1">மாட்டிய KM</label>
-                          <input type="number" required placeholder="KM" value={tyreForm.fittedKm} onChange={e => setTyreForm({ ...tyreForm, fittedKm: e.target.value })} className="w-full border rounded-lg p-2 text-sm" />
+                          <input type="number" required value={tyreForm.fittedKm} onChange={e => setTyreForm({ ...tyreForm, fittedKm: e.target.value })} className="w-full border rounded-xl p-2 text-xs" />
                         </div>
                         <div>
-                          <label className="block text-xs font-bold mb-1">கழட்டிய தேதி (இருந்தால்)</label>
-                          <input type="date" value={tyreForm.removedDate} onChange={e => setTyreForm({ ...tyreForm, removedDate: e.target.value })} className="w-full border rounded-lg p-2 text-sm" />
+                          <label className="block text-xs font-bold mb-1">கழட்டிய தேதி</label>
+                          <input type="date" value={tyreForm.removedDate} onChange={e => setTyreForm({ ...tyreForm, removedDate: e.target.value })} className="w-full border rounded-xl p-2 text-xs" />
                         </div>
                         <div>
-                          <label className="block text-xs font-bold mb-1">கழட்டிய KM (இருந்தால்)</label>
-                          <input type="number" placeholder="KM" value={tyreForm.removedKm} onChange={e => setTyreForm({ ...tyreForm, removedKm: e.target.value })} className="w-full border rounded-lg p-2 text-sm" />
+                          <label className="block text-xs font-bold mb-1">கழட்டிய KM</label>
+                          <input type="number" value={tyreForm.removedKm} onChange={e => setTyreForm({ ...tyreForm, removedKm: e.target.value })} className="w-full border rounded-xl p-2 text-xs" />
                         </div>
                       </div>
 
-                      <button type="submit" className="w-full bg-slate-900 hover:bg-slate-800 text-white font-extrabold py-3 rounded-xl text-sm">
-                        ✅ டயர் விவரத்தை சேமி & Google Sheet-க்கு அனுப்பு
+                      <div className="bg-amber-50/80 p-3 rounded-2xl border border-amber-200">
+                        <label className="block text-xs font-extrabold text-amber-950 mb-1">🔍 டயர் கழட்டியதன் நோக்கம் / நிலை (Reason for Removal)</label>
+                        <select
+                          value={tyreForm.removalReason}
+                          onChange={e => setTyreForm({ ...tyreForm, removalReason: e.target.value })}
+                          className="w-full border border-amber-300 rounded-xl p-2.5 text-sm bg-white font-bold text-slate-900"
+                        >
+                          {REMOVAL_REASONS.map(r => <option key={r} value={r}>{r}</option>)}
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-purple-50/50 p-3 rounded-2xl border border-purple-100">
+                        <div>
+                          <label className="block text-xs font-bold mb-1">📝 டயர் குறிப்பு 1 (Remark 1)</label>
+                          <input type="text" placeholder="குறிப்பு 1..." value={tyreForm.remark1} onChange={e => setTyreForm({ ...tyreForm, remark1: e.target.value })} className="w-full border rounded-xl p-2 text-xs bg-white" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">📝 டயர் குறிப்பு 2 (Remark 2)</label>
+                          <input type="text" placeholder="குறிப்பு 2..." value={tyreForm.remark2} onChange={e => setTyreForm({ ...tyreForm, remark2: e.target.value })} className="w-full border rounded-xl p-2 text-xs bg-white" />
+                        </div>
+                      </div>
+
+                      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-200 flex items-center justify-between text-xs">
+                        <span className="font-extrabold text-indigo-950">🛣️ டயர் ஓடிய மொத்த தூரம் (Tyre Life KM):</span>
+                        <span className="text-lg font-black text-purple-700">{liveTyreLifeKm.toLocaleString()} km</span>
+                      </div>
+
+                      <button type="submit" className="w-full bg-gradient-to-r from-purple-700 to-pink-600 text-white font-extrabold py-3 rounded-2xl text-sm shadow">
+                        ✅ டயர் விவரம் சேமி
                       </button>
                     </form>
 
-                    {/* Tyre Records Table */}
-                    <div className="bg-white p-4 rounded-xl border shadow-sm">
-                      <h3 className="font-bold text-sm mb-3">பதிவு செய்யப்பட்ட டயர் விவரங்கள்</h3>
-                      {tyres.length === 0 ? (
-                        <p className="text-xs text-slate-500">இன்னும் டயர் விவரங்கள் பதிவு செய்யப்படவில்லை.</p>
-                      ) : (
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-xs text-left">
-                            <thead className="bg-slate-100 border-b font-bold">
-                              <tr>
-                                <th className="p-2">வண்டி</th>
-                                <th className="p-2">டயர் ID & Make</th>
-                                <th className="p-2">பட்டன்</th>
-                                <th className="p-2">இடம் (Position)</th>
-                                <th className="p-2">மாட்டிய தேதி / KM</th>
-                                <th className="p-2">கழட்டிய தேதி / KM</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {tyres.map(t => (
-                                <tr key={t.id} className="border-b">
-                                  <td className="p-2 font-bold">{t.vehicle}</td>
-                                  <td className="p-2">{t.tyreId} ({t.tyreMake})</td>
-                                  <td className="p-2">{t.buttonType}</td>
-                                  <td className="p-2 font-semibold text-blue-800">{t.position}</td>
-                                  <td className="p-2">{t.fittedDate} • {Number(t.fittedKm).toLocaleString()} km</td>
-                                  <td className="p-2">{t.removedDate ? `${t.removedDate} • ${Number(t.removedKm).toLocaleString()} km` : "ஓடுகிறது"}</td>
+                    {visibleTyres.length > 0 && (
+                      <div className="bg-white p-4 rounded-3xl border shadow overflow-x-auto">
+                        <table className="w-full text-xs text-left">
+                          <thead className="bg-purple-100 text-purple-950 border-b font-extrabold">
+                            <tr>
+                              <th className="p-2.5">வண்டி</th>
+                              <th className="p-2.5">Tyre ID / Make</th>
+                              <th className="p-2.5">பட்டன் / இடம்</th>
+                              <th className="p-2.5">மாட்டிய KM</th>
+                              <th className="p-2.5">கழட்டிய KM</th>
+                              <th className="p-2.5">கழட்டிய நோக்கம்</th>
+                              <th className="p-2.5">Tyre Life KM</th>
+                              <th className="p-2.5">குறிப்புகள்</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {visibleTyres.map(t => {
+                              const life = (Number(t.removedKm) > Number(t.fittedKm)) ? (Number(t.removedKm) - Number(t.fittedKm)) : 0;
+                              return (
+                                <tr key={t.id} className="border-b hover:bg-purple-50/40">
+                                  <td className="p-2.5 font-extrabold">{t.vehicle}</td>
+                                  <td className="p-2.5">{t.tyreId} ({t.tyreMake})</td>
+                                  <td className="p-2.5">{t.buttonType} • {t.position}</td>
+                                  <td className="p-2.5">{t.fittedDate} ({Number(t.fittedKm).toLocaleString()})</td>
+                                  <td className="p-2.5">{t.removedKm ? `${t.removedDate} (${Number(t.removedKm).toLocaleString()})` : "ஓடுகிறது"}</td>
+                                  <td className="p-2.5 font-bold text-amber-800">{t.removalReason || "-"}</td>
+                                  <td className="p-2.5 font-black text-purple-700">{life > 0 ? `${life.toLocaleString()} km` : "-"}</td>
+                                  <td className="p-2.5 text-slate-600">{[t.remark1, t.remark2].filter(Boolean).join(" | ") || "-"}</td>
                                 </tr>
-                              ))}
-                            </tbody>
-                          </table>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 3D. VOICE NOTE (+ 2 REMARKS) */}
+                {maintSubTab === "voice" && (
+                  <div className="space-y-4">
+                    <form onSubmit={handleSaveVoiceNote} className="bg-white p-5 rounded-3xl border border-amber-200 shadow-lg space-y-4">
+                      <h3 className="font-extrabold text-base text-amber-950 border-b pb-2">🎙️ Owner-க்கு வண்டி வேலைகளைத் தெரிவிக்க Driver Voice Note</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold mb-1">வண்டி எண்</label>
+                          <select disabled={lockedVehNo !== "ALL"} value={voiceForm.vehicle} onChange={e => setVoiceForm({ ...voiceForm, vehicle: e.target.value })} className="w-full border rounded-xl p-2 text-sm bg-amber-50/50 font-extrabold">
+                            {visibleVehicles.map(v => <option key={v.vehicleNo} value={v.vehicleNo}>{v.vehicleNo}</option>)}
+                          </select>
                         </div>
-                      )}
-                    </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">டிரைவர் பெயர்</label>
+                          <input type="text" value={voiceForm.driver} onChange={e => setVoiceForm({ ...voiceForm, driver: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">சுருக்கமான குறிப்பு</label>
+                          <input type="text" value={voiceForm.noteTitle} onChange={e => setVoiceForm({ ...voiceForm, noteTitle: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-amber-50/60 p-3 rounded-2xl border border-amber-100">
+                        <div>
+                          <label className="block text-xs font-bold mb-1">📝 குறிப்பு 1 (Remark 1)</label>
+                          <input type="text" placeholder="குறிப்பு 1..." value={voiceForm.remark1} onChange={e => setVoiceForm({ ...voiceForm, remark1: e.target.value })} className="w-full border rounded-xl p-2 text-xs bg-white" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">📝 குறிப்பு 2 (Remark 2)</label>
+                          <input type="text" placeholder="குறிப்பு 2..." value={voiceForm.remark2} onChange={e => setVoiceForm({ ...voiceForm, remark2: e.target.value })} className="w-full border rounded-xl p-2 text-xs bg-white" />
+                        </div>
+                      </div>
+
+                      <div className="p-5 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 text-center space-y-3">
+                        {!isRecording ? (
+                          <button type="button" onClick={startRecording} className="bg-gradient-to-r from-rose-600 to-red-600 text-white font-extrabold px-6 py-3.5 rounded-full text-sm shadow-lg">
+                            🎙️ குரல் பதிவு தொடங்கு
+                          </button>
+                        ) : (
+                          <button type="button" onClick={stopRecording} className="bg-slate-900 text-amber-400 font-extrabold px-6 py-3.5 rounded-full text-sm animate-pulse shadow-lg">
+                            ⏹️ பதிவை நிறுத்து
+                          </button>
+                        )}
+                        {recordedAudioUrl && (
+                          <div className="pt-2 flex flex-col items-center gap-2">
+                            <audio controls src={recordedAudioUrl} className="w-full max-w-md" />
+                          </div>
+                        )}
+                      </div>
+
+                      <button type="submit" className="w-full bg-gradient-to-r from-amber-500 to-orange-600 text-white font-extrabold py-3.5 rounded-2xl text-sm shadow">
+                        📤 Owner-க்கு அனுப்பு & சேமி
+                      </button>
+                    </form>
+
+                    {visibleVoiceNotes.length > 0 && (
+                      <div className="bg-white p-4 rounded-3xl border shadow space-y-2">
+                        {visibleVoiceNotes.map(vn => (
+                          <div key={vn.id} className="p-3 rounded-2xl bg-slate-50 border text-xs flex flex-wrap justify-between items-center gap-2">
+                            <div>
+                              <p className="font-extrabold">{vn.vehicle} • {vn.driver} ({vn.date})</p>
+                              <p className="text-slate-600">{vn.noteTitle}</p>
+                              {(vn.remark1 || vn.remark2) && (
+                                <p className="text-[11px] text-indigo-700">குறிப்புகள்: {[vn.remark1, vn.remark2].filter(Boolean).join(" | ")}</p>
+                              )}
+                              {vn.audioData && <audio controls src={vn.audioData} className="h-8 mt-1" />}
+                            </div>
+                            {isAdmin ? (
+                              <button onClick={() => toggleVoiceStatus(vn.id)} className={`px-3 py-1.5 rounded-xl font-extrabold ${vn.status === "Pending" ? "bg-amber-200 text-amber-950" : "bg-emerald-200 text-emerald-950"}`}>
+                                {vn.status}
+                              </button>
+                            ) : (
+                              <span className="px-3 py-1 rounded-xl bg-slate-200 font-bold">{vn.status}</span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1004,220 +2138,309 @@
             {/* ==================== 4. PROFILE & ADMIN ==================== */}
             {tab === "profile" && (
               <div className="space-y-5">
-                {/* Admin PIN & Google Sheet Link */}
-                <div className="bg-white p-4 sm:p-5 rounded-xl border shadow-sm space-y-4">
-                  <h2 className="text-base font-extrabold text-slate-900 border-b pb-2">🔐 Admin PIN & Google Sheet இணைப்பு</h2>
-
-                  {!adminUnlocked ? (
-                    <form
-                      onSubmit={e => {
-                        e.preventDefault();
-                        if (pinEntry.trim() === String(config.adminPin)) {
-                          setAdminUnlocked(true);
-                          setPinEntry("");
-                          notify("Admin Access திறக்கப்பட்டது!");
-                        } else {
-                          notify("தவறான Admin PIN!");
-                        }
-                      }}
-                      className="flex gap-2"
-                    >
-                      <input
-                        type="password"
-                        placeholder="Admin PIN உள்ளிடவும் (இயல்புநிலை: 1234)"
-                        value={pinEntry}
-                        onChange={e => setPinEntry(e.target.value)}
-                        className="border rounded-lg px-3 py-2 text-sm flex-1"
-                      />
-                      <button type="submit" className="bg-slate-900 text-white font-bold px-4 py-2 rounded-lg text-sm">
-                        Unlock
-                      </button>
-                    </form>
-                  ) : (
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between bg-emerald-50 border border-emerald-300 p-3 rounded-lg">
-                        <span className="text-xs font-extrabold text-emerald-900">🔓 Admin Access திறக்கப்பட்டுள்ளது</span>
-                        <button
-                          onClick={() => { setAdminUnlocked(false); notify("Admin Lock செய்யப்பட்டது."); }}
-                          className="text-xs bg-slate-800 text-white px-3 py-1 rounded font-bold"
-                        >
-                          Lock செய்
-                        </button>
+                {!isAdmin ? (
+                  <div className="space-y-5">
+                    <form onSubmit={handleSelfProfileSave} className="bg-white p-5 rounded-3xl border border-indigo-100 shadow-lg space-y-4">
+                      <div className="flex items-center gap-4 border-b pb-3">
+                        {driverEditForm.photo ? (
+                          <img src={driverEditForm.photo} alt={driverEditForm.name} className="w-16 h-16 rounded-full object-cover border-2 border-amber-400 shadow" />
+                        ) : (
+                          <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-indigo-900 to-blue-700 text-amber-300 flex items-center justify-center text-xl font-black shadow">
+                            {(driverEditForm.name || session.name)[0]}
+                          </div>
+                        )}
+                        <div>
+                          <h2 className="text-base font-extrabold text-indigo-950">👤 என் சுயவிவரம் (Driver Profile Update)</h2>
+                          <p className="text-xs text-slate-600">Username: <b>@{session.username}</b> • வண்டி: <b className="text-blue-700">{lockedVehNo}</b></p>
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs font-bold mb-1">Google Apps Script Web App URL (/exec)</label>
-                          <input
-                            type="url"
-                            placeholder="https://script.google.com/macros/s/.../exec"
-                            value={config.webAppUrl}
-                            onChange={e => setConfig({ ...config, webAppUrl: e.target.value })}
-                            className="w-full border rounded-lg p-2 text-sm"
-                          />
+                          <label className="block text-xs font-bold mb-1">டிரைவர் பெயர்</label>
+                          <input type="text" required value={driverEditForm.name} onChange={e => setDriverEditForm({ ...driverEditForm, name: e.target.value })} className="w-full border rounded-xl p-2.5 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">மொபைல் எண்</label>
+                          <input type="tel" value={driverEditForm.phone} onChange={e => setDriverEditForm({ ...driverEditForm, phone: e.target.value })} className="w-full border rounded-xl p-2.5 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">போட்டோ மாற்று / பதிவேற்று</label>
+                          <input type="file" accept="image/*" onChange={e => handleDriverPhoto(e, setDriverEditForm)} className="w-full border rounded-xl p-2 text-xs" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">License Number</label>
+                          <input type="text" value={driverEditForm.licenseNo} onChange={e => setDriverEditForm({ ...driverEditForm, licenseNo: e.target.value })} className="w-full border rounded-xl p-2.5 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">License Expiry தேதி</label>
+                          <input type="date" value={driverEditForm.licenseExpiry} onChange={e => setDriverEditForm({ ...driverEditForm, licenseExpiry: e.target.value })} className="w-full border rounded-xl p-2.5 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Harbour Pass Number</label>
+                          <input type="text" value={driverEditForm.harbourPassNo} onChange={e => setDriverEditForm({ ...driverEditForm, harbourPassNo: e.target.value })} className="w-full border rounded-xl p-2.5 text-sm" />
+                        </div>
+                      </div>
+
+                      {/* Profile பக்கத்திற்கான 2 குறிப்பு கட்டங்கள் */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-indigo-50/70 p-3.5 rounded-2xl border border-indigo-200">
+                        <div>
+                          <label className="block text-xs font-extrabold text-indigo-950 mb-1">📝 Profile குறிப்பு 1 (Remark 1)</label>
+                          <input type="text" placeholder="குறிப்பு 1 எழுதவும்..." value={driverEditForm.remark1} onChange={e => setDriverEditForm({ ...driverEditForm, remark1: e.target.value })} className="w-full border rounded-xl p-2 text-xs bg-white" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-extrabold text-indigo-950 mb-1">📝 Profile குறிப்பு 2 (Remark 2)</label>
+                          <input type="text" placeholder="குறிப்பு 2 எழுதவும்..." value={driverEditForm.remark2} onChange={e => setDriverEditForm({ ...driverEditForm, remark2: e.target.value })} className="w-full border rounded-xl p-2 text-xs bg-white" />
+                        </div>
+                      </div>
+
+                      <button type="submit" className="w-full bg-gradient-to-r from-blue-600 to-indigo-700 text-white font-extrabold py-3.5 rounded-2xl text-sm shadow">
+                        ✅ என் Profile விவரங்களை Update செய்
+                      </button>
+                    </form>
+
+                    <form onSubmit={handleSelfVehicleDocsSave} className="bg-white p-5 rounded-3xl border border-purple-100 shadow-lg space-y-4">
+                      <h3 className="text-base font-extrabold text-purple-950 border-b pb-2">📄 {lockedVehNo} — வண்டி ஆவணங்கள் (Documents Expiry Update)</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Fitness Certificate (F.C) Expiry</label>
+                          <input type="date" value={driverDocEditForm.fcExpiry} onChange={e => setDriverDocEditForm({ ...driverDocEditForm, fcExpiry: e.target.value })} className="w-full border rounded-xl p-2.5 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Insurance Expiry தேதி</label>
+                          <input type="date" value={driverDocEditForm.insuranceExpiry} onChange={e => setDriverDocEditForm({ ...driverDocEditForm, insuranceExpiry: e.target.value })} className="w-full border rounded-xl p-2.5 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Pollution (PUC) Expiry தேதி</label>
+                          <input type="date" value={driverDocEditForm.pollutionExpiry} onChange={e => setDriverDocEditForm({ ...driverDocEditForm, pollutionExpiry: e.target.value })} className="w-full border rounded-xl p-2.5 text-sm" />
+                        </div>
+                      </div>
+                      <button type="submit" className="w-full bg-gradient-to-r from-purple-700 to-pink-600 text-white font-extrabold py-3.5 rounded-2xl text-sm shadow">
+                        ✅ வண்டி ஆவணத் தேதிகளை Update செய்
+                      </button>
+                    </form>
+                  </div>
+                ) : (
+                  <>
+                    <div className="bg-white p-5 rounded-3xl border border-indigo-100 shadow-lg space-y-3">
+                      <h2 className="font-extrabold text-sm text-indigo-950">🔐 Owner / Admin அமைப்புகள் & Google Sheet</h2>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Web App URL (/exec)</label>
+                          <input type="url" placeholder="https://script.google.com/macros/s/.../exec" value={config.webAppUrl} onChange={e => setConfig({ ...config, webAppUrl: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
                         </div>
                         <div>
                           <label className="block text-xs font-bold mb-1">Google Sheet நேரடி Link</label>
-                          <input
-                            type="url"
-                            placeholder="https://docs.google.com/spreadsheets/d/..."
-                            value={config.sheetUrl}
-                            onChange={e => setConfig({ ...config, sheetUrl: e.target.value })}
-                            className="w-full border rounded-lg p-2 text-sm"
-                          />
+                          <input type="url" placeholder="https://docs.google.com/spreadsheets/d/..." value={config.sheetUrl} onChange={e => setConfig({ ...config, sheetUrl: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
                         </div>
                       </div>
 
                       {config.sheetUrl && (
-                        <a
-                          href={config.sheetUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="block text-center w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl shadow text-sm"
-                        >
-                          📊 Google Sheet-ஐ நேரடியாகத் திறக்க (Open Google Sheet)
+                        <a href={config.sheetUrl} target="_blank" rel="noopener noreferrer" className="block text-center bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-extrabold py-3 rounded-2xl text-sm shadow">
+                          📊 Google Sheet நேரடியாகத் திறக்க
                         </a>
                       )}
 
-                      <form
-                        onSubmit={e => {
-                          e.preventDefault();
-                          if (newPin.trim().length < 4) {
-                            notify("புதிய PIN குறைந்தது 4 இலக்கங்கள் இருக்க வேண்டும்.");
-                            return;
-                          }
-                          setConfig({ ...config, adminPin: newPin.trim() });
-                          setNewPin("");
-                          notify("புதிய Admin PIN வெற்றிகரமாக மாற்றப்பட்டது!");
-                        }}
-                        className="flex gap-2 pt-2 border-t"
-                      >
-                        <input
-                          type="text"
-                          placeholder="புதிய Admin PIN (எ.கா: 2580)"
-                          value={newPin}
-                          onChange={e => setNewPin(e.target.value)}
-                          className="border rounded-lg px-3 py-2 text-sm flex-1"
-                        />
-                        <button type="submit" className="bg-amber-400 hover:bg-amber-500 text-slate-950 font-extrabold px-4 py-2 rounded-lg text-sm">
-                          புதிய PIN சேமி
-                        </button>
+                      <form onSubmit={e => {
+                        e.preventDefault();
+                        if (newPin.trim().length < 4) return notify("4 இலக்க PIN தேவை");
+                        setConfig({ ...config, adminPin: newPin.trim() });
+                        setNewPin("");
+                        notify("புதிய Admin PIN மாற்றப்பட்டது!");
+                      }} className="flex gap-2 pt-2 border-t">
+                        <input type="text" placeholder="புதிய Admin PIN (எ.கா: 2580)" value={newPin} onChange={e => setNewPin(e.target.value)} className="border rounded-xl px-3 py-2 text-sm flex-1" />
+                        <button type="submit" className="bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 font-extrabold px-4 py-2 rounded-xl text-sm">PIN மாற்று</button>
                       </form>
                     </div>
-                  )}
-                </div>
 
-                {/* Vehicle Lock for Driver Phone */}
-                <div className="bg-white p-4 rounded-xl border shadow-sm space-y-2">
-                  <h3 className="font-extrabold text-sm">🔒 இந்த மொபைலுக்கான வண்டி Lock</h3>
-                  <p className="text-xs text-slate-600">டிரைவர் மொபைலில் அவருடைய வண்டியை மட்டும் தேர்வு செய்து Lock செய்தால், மற்ற வண்டிகளின் விவரம் தெரியாது.</p>
-                  <select
-                    value={config.lockedVehicle}
-                    onChange={e => {
-                      setConfig({ ...config, lockedVehicle: e.target.value });
-                      notify(`வண்டி தேர்வு: ${e.target.value}`);
-                    }}
-                    className="w-full border rounded-lg p-2.5 text-sm font-bold bg-slate-50"
-                  >
-                    <option value="ALL">அனைத்து வண்டிகளும் காட்டு (Admin / Owner)</option>
-                    {vehicles.map(v => <option key={v.vehicleNo} value={v.vehicleNo}>{v.vehicleNo} மட்டும் Lock செய்</option>)}
-                  </select>
-                </div>
-
-                {/* Add Vehicle & Document Expiry */}
-                <form onSubmit={handleAddVehicle} className="bg-white p-4 sm:p-5 rounded-xl border shadow-sm space-y-3">
-                  <h3 className="font-extrabold text-base border-b pb-2">🚛 புதிய வண்டி சேர்க்க & ஆவண Expiry தேதிகள்</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold mb-1">வண்டி எண் (Vehicle No)</label>
-                      <input type="text" required placeholder="TN69XX0000" value={newVehForm.vehicleNo} onChange={e => setNewVehForm({ ...newVehForm, vehicleNo: e.target.value })} className="w-full border rounded-lg p-2 text-sm uppercase" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold mb-1">Assign டிரைவர் பெயர்</label>
-                      <input type="text" placeholder="டிரைவர் பெயர்" value={newVehForm.assignedDriver} onChange={e => setNewVehForm({ ...newVehForm, assignedDriver: e.target.value })} className="w-full border rounded-lg p-2 text-sm" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold mb-1">தற்போதைய KM</label>
-                      <input type="number" placeholder="KM" value={newVehForm.currentKm} onChange={e => setNewVehForm({ ...newVehForm, currentKm: e.target.value })} className="w-full border rounded-lg p-2 text-sm" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold mb-1">F.C Expiry தேதி</label>
-                      <input type="date" value={newVehForm.fcExpiry} onChange={e => setNewVehForm({ ...newVehForm, fcExpiry: e.target.value })} className="w-full border rounded-lg p-2 text-sm" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold mb-1">Insurance Expiry தேதி</label>
-                      <input type="date" value={newVehForm.insuranceExpiry} onChange={e => setNewVehForm({ ...newVehForm, insuranceExpiry: e.target.value })} className="w-full border rounded-lg p-2 text-sm" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold mb-1">Permit Expiry தேதி</label>
-                      <input type="date" value={newVehForm.permitExpiry} onChange={e => setNewVehForm({ ...newVehForm, permitExpiry: e.target.value })} className="w-full border rounded-lg p-2 text-sm" />
-                    </div>
-                  </div>
-                  <button type="submit" className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-4 py-2.5 rounded-lg text-sm">
-                    + வண்டி விவரத்தைச் சேமி
-                  </button>
-                </form>
-
-                {/* Add Driver Profile */}
-                <form onSubmit={handleAddDriver} className="bg-white p-4 sm:p-5 rounded-xl border shadow-sm space-y-3">
-                  <h3 className="font-extrabold text-base border-b pb-2">👤 புதிய டிரைவர் சேர்க்க (Driver Profile)</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold mb-1">டிரைவர் பெயர்</label>
-                      <input type="text" required placeholder="பெயர்" value={newDriverForm.name} onChange={e => setNewDriverForm({ ...newDriverForm, name: e.target.value })} className="w-full border rounded-lg p-2 text-sm" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold mb-1">போன் நம்பர்</label>
-                      <input type="tel" required placeholder="9876543210" value={newDriverForm.phone} onChange={e => setNewDriverForm({ ...newDriverForm, phone: e.target.value })} className="w-full border rounded-lg p-2 text-sm" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold mb-1">டிரைவர் போட்டோ</label>
-                      <input type="file" accept="image/*" onChange={handleDriverPhoto} className="w-full border rounded-lg p-1.5 text-xs" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold mb-1">லைசென்ஸ் நம்பர் (License No)</label>
-                      <input type="text" placeholder="TN69 20150001234" value={newDriverForm.licenseNo} onChange={e => setNewDriverForm({ ...newDriverForm, licenseNo: e.target.value })} className="w-full border rounded-lg p-2 text-sm" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold mb-1">லைசென்ஸ் Expiry தேதி</label>
-                      <input type="date" value={newDriverForm.licenseExpiry} onChange={e => setNewDriverForm({ ...newDriverForm, licenseExpiry: e.target.value })} className="w-full border rounded-lg p-2 text-sm" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold mb-1">ஹார்பர் பாஸ் நம்பர் (Harbour Pass)</label>
-                      <input type="text" placeholder="Pass Number" value={newDriverForm.harbourPassNo} onChange={e => setNewDriverForm({ ...newDriverForm, harbourPassNo: e.target.value })} className="w-full border rounded-lg p-2 text-sm" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold mb-1">ஹார்பர் பாஸ் Expiry தேதி</label>
-                      <input type="date" value={newDriverForm.harbourExpiry} onChange={e => setNewDriverForm({ ...newDriverForm, harbourExpiry: e.target.value })} className="w-full border rounded-lg p-2 text-sm" />
-                    </div>
-                  </div>
-                  <button type="submit" className="bg-blue-700 hover:bg-blue-800 text-white font-bold px-4 py-2.5 rounded-lg text-sm">
-                    + டிரைவர் விவரத்தைச் சேமி
-                  </button>
-
-                  {/* Driver Cards List */}
-                  {drivers.length > 0 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t">
-                      {drivers.map(d => (
-                        <div key={d.id} className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border">
-                          {d.photo ? (
-                            <img src={d.photo} alt={d.name} className="w-14 h-14 rounded-full object-cover border" />
-                          ) : (
-                            <div className="w-14 h-14 rounded-full bg-slate-300 flex items-center justify-center font-bold text-slate-700">
-                              {d.name[0]}
-                            </div>
-                          )}
-                          <div className="text-xs space-y-0.5">
-                            <p className="font-extrabold text-sm">{d.name}</p>
-                            <p>📞 {d.phone}</p>
-                            <p>🪪 License: {d.licenseNo || "-"} (Exp: {d.licenseExpiry || "-"})</p>
-                            <p>⚓ Harbour Pass: {d.harbourPassNo || "-"} (Exp: {d.harbourExpiry || "-"})</p>
-                          </div>
+                    <form onSubmit={handleAddVehicle} className="bg-white p-5 rounded-3xl border border-blue-100 shadow-lg space-y-3">
+                      <h3 className="font-extrabold text-sm text-blue-950">🚛 புதிய வண்டி சேர்க்க & Documents Expiry தேதிகள்</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold mb-1">வண்டி எண்</label>
+                          <input type="text" required placeholder="TN69XX0000" value={newVehForm.vehicleNo} onChange={e => setNewVehForm({ ...newVehForm, vehicleNo: e.target.value })} className="w-full border rounded-xl p-2 text-sm uppercase font-bold" />
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </form>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Assign டிரைவர் பெயர்</label>
+                          <input type="text" placeholder="டிரைவர் பெயர்" value={newVehForm.assignedDriver} onChange={e => setNewVehForm({ ...newVehForm, assignedDriver: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">தற்போதைய KM</label>
+                          <input type="number" placeholder="KM" value={newVehForm.currentKm} onChange={e => setNewVehForm({ ...newVehForm, currentKm: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Fitness Certificate (F.C) Expiry</label>
+                          <input type="date" value={newVehForm.fcExpiry} onChange={e => setNewVehForm({ ...newVehForm, fcExpiry: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Insurance Expiry தேதி</label>
+                          <input type="date" value={newVehForm.insuranceExpiry} onChange={e => setNewVehForm({ ...newVehForm, insuranceExpiry: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Pollution (PUC) Expiry தேதி</label>
+                          <input type="date" value={newVehForm.pollutionExpiry} onChange={e => setNewVehForm({ ...newVehForm, pollutionExpiry: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                      </div>
+                      <button type="submit" className="bg-gradient-to-r from-indigo-800 to-blue-700 text-white font-extrabold px-5 py-2.5 rounded-xl text-sm shadow">+ வண்டி சேமி</button>
+                    </form>
+
+                    <form onSubmit={handleAddDriver} className="bg-white p-5 rounded-3xl border border-purple-100 shadow-lg space-y-3">
+                      <h3 className="font-extrabold text-sm text-purple-950">👤 புதிய டிரைவர் சேர்க்க (தனி Username & Password + Block கட்டுப்பாடு)</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold mb-1">டிரைவர் பெயர்</label>
+                          <input type="text" required placeholder="பெயர்" value={newDriverForm.name} onChange={e => setNewDriverForm({ ...newDriverForm, name: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Login Username</label>
+                          <input type="text" required autoCapitalize="none" placeholder="உதாரணம்: kumar01" value={newDriverForm.username} onChange={e => setNewDriverForm({ ...newDriverForm, username: e.target.value })} className="w-full border-2 border-indigo-200 rounded-xl p-2 text-sm font-bold bg-indigo-50/40" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Login Password</label>
+                          <input type="text" required placeholder="Password அமைக்கவும்" value={newDriverForm.password} onChange={e => setNewDriverForm({ ...newDriverForm, password: e.target.value })} className="w-full border-2 border-indigo-200 rounded-xl p-2 text-sm font-bold bg-indigo-50/40" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">மொபைல் எண்</label>
+                          <input type="tel" placeholder="8148869198" value={newDriverForm.phone} onChange={e => setNewDriverForm({ ...newDriverForm, phone: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">வண்டி Assign செய்</label>
+                          <select required value={newDriverForm.assignedVehicle} onChange={e => setNewDriverForm({ ...newDriverForm, assignedVehicle: e.target.value })} className="w-full border rounded-xl p-2 text-sm bg-white font-bold">
+                            <option value="">-- வண்டியைத் தேர்வு செய் --</option>
+                            {vehicles.map(v => <option key={v.vehicleNo} value={v.vehicleNo}>{v.vehicleNo}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">License Number</label>
+                          <input type="text" value={newDriverForm.licenseNo} onChange={e => setNewDriverForm({ ...newDriverForm, licenseNo: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">License Expiry தேதி</label>
+                          <input type="date" value={newDriverForm.licenseExpiry} onChange={e => setNewDriverForm({ ...newDriverForm, licenseExpiry: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Harbour Pass Number</label>
+                          <input type="text" value={newDriverForm.harbourPassNo} onChange={e => setNewDriverForm({ ...newDriverForm, harbourPassNo: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">டிரைவர் போட்டோ</label>
+                          <input type="file" accept="image/*" onChange={e => handleDriverPhoto(e, setNewDriverForm)} className="w-full border rounded-xl p-1.5 text-xs" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">📝 குறிப்பு 1 (Remark 1)</label>
+                          <input type="text" placeholder="குறிப்பு 1..." value={newDriverForm.remark1} onChange={e => setNewDriverForm({ ...newDriverForm, remark1: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block text-xs font-bold mb-1">📝 குறிப்பு 2 (Remark 2)</label>
+                          <input type="text" placeholder="குறிப்பு 2..." value={newDriverForm.remark2} onChange={e => setNewDriverForm({ ...newDriverForm, remark2: e.target.value })} className="w-full border rounded-xl p-2 text-sm" />
+                        </div>
+                      </div>
+                      <button type="submit" className="bg-gradient-to-r from-purple-700 to-pink-600 text-white font-extrabold px-5 py-2.5 rounded-xl text-sm shadow">+ டிரைவர் சேமி</button>
+
+                      {drivers.length > 0 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t">
+                          {drivers.map(d => {
+                            const isBlocked = d.status === "Blocked";
+                            const isEditingCred = editingDriverCredsId === d.id;
+                            return (
+                              <div key={d.id} className={`p-3.5 rounded-2xl border-2 space-y-2 ${isBlocked ? "bg-rose-50 border-rose-300" : "bg-gradient-to-br from-slate-50 to-indigo-50/40 border-indigo-100"}`}>
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-3">
+                                    {d.photo ? (
+                                      <img src={d.photo} alt={d.name} className="w-12 h-12 rounded-full object-cover border-2 border-indigo-300" />
+                                    ) : (
+                                      <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-indigo-800 to-purple-700 flex items-center justify-center font-extrabold text-amber-300">{d.name[0]}</div>
+                                    )}
+                                    <div className="text-xs">
+                                      <p className="font-extrabold text-sm text-indigo-950">{d.name}</p>
+                                      <p className="text-indigo-800 font-bold">🔑 User: {d.username} | Pass: {d.password}</p>
+                                      <p>📞 {d.phone || "-"} | ⚓ Pass: {d.harbourPassNo || "-"}</p>
+                                      <p>🪪 License: {d.licenseNo || "-"} (Exp: {d.licenseExpiry || "-"})</p>
+                                      {(d.remark1 || d.remark2) && (
+                                        <p className="text-[11px] text-purple-800">📝 {[d.remark1, d.remark2].filter(Boolean).join(" | ")}</p>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleDriverStatus(d.id)}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap shadow-sm ${
+                                      isBlocked
+                                        ? "bg-rose-600 text-white"
+                                        : "bg-emerald-600 text-white"
+                                    }`}
+                                  >
+                                    {isBlocked ? "🚫 Blocked (Unblock)" : "✅ Active (Block செய்)"}
+                                  </button>
+                                </div>
+
+                                {isEditingCred ? (
+                                  <div className="bg-white p-2.5 rounded-xl border border-indigo-200 space-y-2 text-xs">
+                                    <div className="grid grid-cols-2 gap-2">
+                                      <input
+                                        type="text"
+                                        placeholder="Username"
+                                        value={credDraft.username}
+                                        onChange={e => setCredDraft({ ...credDraft, username: e.target.value })}
+                                        className="border rounded-lg px-2 py-1 font-bold"
+                                      />
+                                      <input
+                                        type="text"
+                                        placeholder="Password"
+                                        value={credDraft.password}
+                                        onChange={e => setCredDraft({ ...credDraft, password: e.target.value })}
+                                        className="border rounded-lg px-2 py-1 font-bold"
+                                      />
+                                    </div>
+                                    <div className="flex gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSaveDriverCreds(d.id)}
+                                        className="bg-indigo-700 text-white font-bold px-3 py-1 rounded-lg"
+                                      >
+                                        சேமி
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingDriverCredsId(null)}
+                                        className="bg-slate-200 text-slate-700 font-bold px-3 py-1 rounded-lg"
+                                      >
+                                        ரத்து
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingDriverCredsId(d.id);
+                                      setCredDraft({ username: d.username || "", password: d.password || "" });
+                                    }}
+                                    className="text-[11px] font-extrabold text-indigo-700 underline"
+                                  >
+                                    ✏️ Username / Password மாற்று
+                                  </button>
+                                )}
+
+                                <div className="flex items-center gap-2 text-xs pt-1.5 border-t">
+                                  <span className="font-bold">Assigned வண்டி:</span>
+                                  <select
+                                    value={d.assignedVehicle || ""}
+                                    onChange={e => handleAssignVehicleToDriver(d.id, e.target.value)}
+                                    className="border rounded-lg px-2 py-1 bg-white font-extrabold flex-1 text-indigo-950"
+                                  >
+                                    <option value="">-- தேர்வு செய் --</option>
+                                    {vehicles.map(v => <option key={v.vehicleNo} value={v.vehicleNo}>{v.vehicleNo}</option>)}
+                                  </select>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </form>
+                  </>
+                )}
               </div>
             )}
           </main>
